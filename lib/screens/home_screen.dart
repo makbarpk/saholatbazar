@@ -182,7 +182,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
 
-                if (state.busy && state.products.isEmpty)
+                if (state.busy)
                   const SliverFillRemaining(
                     child: Center(child: CircularProgressIndicator()),
                   )
