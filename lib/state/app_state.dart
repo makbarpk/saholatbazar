@@ -25,6 +25,7 @@ class AppState extends ChangeNotifier {
   bool hasMoreProducts = true;
   int _productsPage = 1;
   String _activeSearch = '';
+  int _activeCategory = 0;
 
   Map<String, dynamic>? walletData;
   bool syncingAccount = false;
@@ -109,6 +110,7 @@ class AppState extends ChangeNotifier {
   }) async {
     _productsPage = 1;
     _activeSearch = search;
+    _activeCategory = category;
     hasMoreProducts = true;
     loadingMoreProducts = false;
     final requestId = ++_storefrontRequestId;
@@ -179,6 +181,7 @@ class AppState extends ChangeNotifier {
     try {
       final result = await api.products(
         page: nextPage,
+        category: _activeCategory,
         search: _activeSearch,
       );
 
