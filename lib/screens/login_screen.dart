@@ -1,0 +1,30 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../state/app_state.dart';
+import '../main.dart';
+
+class LoginScreen extends StatefulWidget {
+  const LoginScreen({super.key});
+  @override State<LoginScreen> createState() => _LoginScreenState();
+}
+class _LoginScreenState extends State<LoginScreen> {
+  final email = TextEditingController();
+  final password = TextEditingController();
+  bool obscure = true;
+  @override void dispose() { email.dispose(); password.dispose(); super.dispose(); }
+  Future<void> submit() async {
+    if (email.text.trim().isEmpty || password.text.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter your email and password.'))); return; }
+    try { await context.read<AppState>().login(email.text.trim(), password.text); }
+    catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
+  }
+  @override Widget build(BuildContext context) => Scaffold(body: SafeArea(child: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+    Container(height: 84, width: 84, alignment: Alignment.center, decoration: BoxDecoration(color: brandMaroon, borderRadius: BorderRadius.circular(24)), child: const Icon(Icons.shopping_bag_outlined, color: Colors.white, size: 42)),
+    const SizedBox(height: 22), const Text('SAHOLAT BAZAR', style: TextStyle(color: brandMaroon, fontSize: 24, fontWeight: FontWeight.w900, letterSpacing: 1.2)),
+    const SizedBox(height: 5), const Text('Reseller workspace', style: TextStyle(color: Colors.black54)),
+    const SizedBox(height: 32), const Text('Welcome back', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
+    const SizedBox(height: 18), TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email address', prefixIcon: Icon(Icons.email_outlined))),
+    const SizedBox(height: 14), TextField(controller: password, obscureText: obscure, decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(onPressed: () => setState(() => obscure = !obscure), icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
+    const SizedBox(height: 22), Consumer<AppState>(builder: (_, state, __) => FilledButton(style: FilledButton.styleFrom(backgroundColor: brandMaroon, padding: const EdgeInsets.symmetric(vertical: 16)), onPressed: state.busy ? null : submit, child: state.busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('LOGIN TO RESELLER ACCOUNT'))),
+    const SizedBox(height: 14), const Text('Use your existing Saholat Bazar Customer account. Reseller access follows your website account permissions.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.5)),
+  ]))))));
+}
