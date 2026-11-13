@@ -46,6 +46,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final state = context.read<AppState>();
     if (!state.isLoggedIn) return;
     if (_loading || _loadingMore) return;
+    final requestedUserId = state.user?['id']?.toString();
 
     if (nextPage) {
       if (_page >= _totalPages) return;
@@ -65,7 +66,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
 
-      if (!mounted) return;
+      if (!mounted ||
+          !context.read<AppState>().isLoggedIn ||
+          context.read<AppState>().user?['id']?.toString() != requestedUserId) {
+        return;
+      }
       setState(() {
         if (nextPage) {
           _orders.addAll(rows);
@@ -80,7 +85,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
         _error = null;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      if (mounted &&
+          context.read<AppState>().isLoggedIn &&
+          context.read<AppState>().user?['id']?.toString() == requestedUserId) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) {
         setState(() {
