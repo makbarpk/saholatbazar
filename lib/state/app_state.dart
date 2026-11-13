@@ -242,7 +242,13 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void changeQuantity(CartItem item, int delta) {
+  bool changeQuantity(CartItem item, int delta) {
+    // Re-check availability when increasing an item already in the cart.
+    // Decreasing/removing must remain possible even if stock runs out.
+    if (delta > 0 && item.product.stockStatus.toLowerCase() == 'outofstock') {
+      return false;
+    }
+
     item.quantity += delta;
 
     if (item.quantity <= 0) {
@@ -250,6 +256,7 @@ class AppState extends ChangeNotifier {
     }
 
     notifyListeners();
+    return true;
   }
 
   double get cartSubtotal {
