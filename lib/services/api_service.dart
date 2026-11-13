@@ -307,30 +307,43 @@ class ApiService {
   Future<List<dynamic>> categories() async {
     // WooCommerce Store API is public and returns the full product_cat tree,
     // including child categories (parent) and category image data.
-    final storeUri = Uri.parse(
-      'https://saholatbazar.com/wp-json/wc/store/v1/products/categories',
-    ).replace(
-      queryParameters: {
-        'per_page': '100',
-        'hide_empty': 'false',
-      },
-    );
+    final allCategories = <dynamic>[];
 
     try {
-      final response = await _client
-          .get(
-            storeUri,
-            headers: const {'Accept': 'application/json'},
-          )
-          .timeout(const Duration(seconds: 30));
+      for (var page = 1; page <= 20; page++) {
+        final storeUri = Uri.parse(
+          'https://saholatbazar.com/wp-json/wc/store/v1/products/categories',
+        ).replace(
+          queryParameters: {
+            'page': '$page',
+            'per_page': '100',
+            'hide_empty': 'false',
+          },
+        );
 
-      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final response = await _client
+            .get(
+              storeUri,
+              headers: const {'Accept': 'application/json'},
+            )
+            .timeout(const Duration(seconds: 30));
+
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          break;
+        }
+
         final decoded = jsonDecode(response.body);
-        if (decoded is List) return decoded;
+        if (decoded is! List || decoded.isEmpty) break;
+
+        allCategories.addAll(decoded);
+
+        if (decoded.length < 100) break;
       }
     } catch (_) {
       // Fall back to the Saholat Bazar endpoint below.
     }
+
+    if (allCategories.isNotEmpty) return allCategories;
 
     final data = await _request(
       'GET',
