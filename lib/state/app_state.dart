@@ -335,16 +335,25 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> logout() async {
-    await api.logout();
-
+    // Clear private account data in the UI immediately. A network failure
+    // must never leave the previous reseller's wallet/profile visible.
     isLoggedIn = false;
     user = null;
     walletData = null;
     accountSyncError = null;
+    error = null;
 
     cart.clear();
+    notifyListeners();
     await _persistCart();
 
+    // The remote logout is best-effort; local account state is already
+    // cleared and ApiService removes the locally stored access token.
+    try {
+      await api.logout();
+    } catch (_) {
+      // Keep the app logged out even if secure storage reports an error.
+    }
     notifyListeners();
   }
 }
