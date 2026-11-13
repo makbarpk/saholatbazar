@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:cross_file/cross_file.dart';
 import 'package:http/http.dart' as http;
 import '../main.dart';
 import '../models/product.dart';
@@ -85,7 +84,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             widget.product.name)
         .toString();
     return raw
-        .replaceAll(RegExp(r'<(br|/p|/div|/li)\\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<(br|/p|/div|/li)\s*/?>', caseSensitive: false), '\n')
         .replaceAll(RegExp(r'<[^>]*>'), ' ')
         .replaceAll('&nbsp;', ' ')
         .replaceAll('&#160;', ' ')
@@ -94,9 +93,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         .replaceAll('&#039;', "'")
         .replaceAll('&lt;', '<')
         .replaceAll('&gt;', '>')
-        .replaceAll(RegExp(r'[ \\t]+'), ' ')
-        .replaceAll(RegExp(r'\\n\\s*\\n+'), '\n')
-        .trim();.trim();
+        .replaceAll(RegExp(r'[ \t]+'), ' ')
+        .replaceAll(RegExp(r'\n\s*\n+'), '\n')
+        .trim();
   }
 
   Future<void> _startWhatsAppShare() async {
