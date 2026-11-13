@@ -14,7 +14,7 @@ class _LoginScreenState extends State<LoginScreen> {
   @override void dispose() { email.dispose(); password.dispose(); super.dispose(); }
   Future<void> submit() async {
     if (email.text.trim().isEmpty || password.text.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter your email and password.'))); return; }
-    try { await context.read<AppState>().login(email.text.trim(), password.text); }
+    try { await context.read<AppState>().login(email.text.trim(), password.text); if (mounted) Navigator.of(context).pop(true); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
   @override Widget build(BuildContext context) => Scaffold(body: SafeArea(child: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(24), child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 440), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
