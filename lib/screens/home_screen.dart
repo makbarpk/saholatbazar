@@ -17,9 +17,25 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final search = TextEditingController();
+
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    if (_scrollController.position.extentAfter < 500) {
+      context.read<AppState>().loadMoreProducts(search: search.text);
+    }
+  }
   @override
   void dispose() {
     search.dispose();
+    _scrollController.dispose();
     super.dispose();
   }
 
@@ -47,6 +63,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return RefreshIndicator(
             onRefresh: () => state.loadStorefront(search: search.text),
             child: CustomScrollView(
+              controller: _scrollController,
               slivers: [
                 SliverToBoxAdapter(
                   child: Padding(
@@ -263,6 +280,25 @@ class _HomeScreenState extends State<HomeScreen> {
                         mainAxisSpacing: 12,
                         crossAxisSpacing: 12,
                         childAspectRatio: .67,
+                      ),
+                    ),
+                  ),
+                if (state.loadingMoreProducts)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(vertical: 22),
+                      child: Center(child: CircularProgressIndicator()),
+                    ),
+                  )
+                else if (!state.hasMoreProducts && state.products.isNotEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(16, 8, 16, 28),
+                      child: Center(
+                        child: Text(
+                          'You have seen all available products.',
+                          style: TextStyle(color: Colors.black54, fontSize: 12),
+                        ),
                       ),
                     ),
                   ),
