@@ -214,8 +214,8 @@ class _WalletScreenState extends State<WalletScreen> {
                         child: ListTile(
                           leading: CircleAvatar(
                             backgroundColor: isCredit
-                                ? Colors.green.withOpacity(.10)
-                                : Colors.red.withOpacity(.10),
+                                ? Colors.green.withValues(alpha: .10)
+                                : Colors.red.withValues(alpha: .10),
                             child: Icon(
                               isCredit
                                   ? Icons.add_rounded
