@@ -2,6 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import 'login_screen.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+Future<void> _contactSupport(BuildContext context) async {
+  final uri = Uri.https('wa.me', '/923032277707', {
+    'text': 'Assalam-o-Alaikum, I need help with Saholat Bazar Reseller App.',
+  });
+  final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+  if (!opened && context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('WhatsApp could not be opened. Please try again.')),
+    );
+  }
+}
 
 class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
@@ -24,6 +37,12 @@ class AccountScreen extends StatelessWidget {
               icon: const Icon(Icons.login),
               label: const Text('LOGIN'),
             ),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: () => _contactSupport(context),
+              icon: const Icon(Icons.support_agent),
+              label: const Text('CONTACT SUPPORT'),
+            ),
           ]),
         ));
       }
@@ -37,6 +56,13 @@ class AccountScreen extends StatelessWidget {
         Center(child: Text(email, style: const TextStyle(color: Colors.black54))),
         const SizedBox(height: 24),
         const ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Reseller workspace'), subtitle: Text('Your existing website account permissions apply.')),
+        ListTile(
+          leading: const Icon(Icons.support_agent, color: Color(0xFF6D1735)),
+          title: const Text('Contact Saholat Bazar Support'),
+          subtitle: const Text('Get help on WhatsApp'),
+          trailing: const Icon(Icons.open_in_new),
+          onTap: () => _contactSupport(context),
+        ),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => showDialog<void>(context: context, builder: (_) => AlertDialog(
