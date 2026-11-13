@@ -13,6 +13,8 @@ class AppState extends ChangeNotifier {
 
   AppState(this.api);
 
+  int _sessionVersion = 0;
+
   bool isLoggedIn = false;
   bool busy = false;
   String? error;
@@ -63,13 +65,16 @@ class AppState extends ChangeNotifier {
   String? accountSyncError;
 
   Future<void> restoreSession() async {
+    final sessionVersion = _sessionVersion;
     await _restoreCart();
-    final saved = await api.token;
+    if (sessionVersion != _sessionVersion) return;
 
-    if (saved == null || saved.isEmpty) return;
+    final saved = await api.token;
+    if (sessionVersion != _sessionVersion || saved == null || saved.isEmpty) return;
 
     try {
       final result = await api.me();
+      if (sessionVersion != _sessionVersion) return;
 
       user = Map<String, dynamic>.from(
         result['user'] ?? result,
@@ -81,25 +86,31 @@ class AppState extends ChangeNotifier {
       try {
         await loadWallet();
       } catch (e) {
-        accountSyncError = e.toString();
+        if (sessionVersion == _sessionVersion) {
+          accountSyncError = e.toString();
+        }
       }
     } catch (_) {
-      await api.clearToken();
-      isLoggedIn = false;
-      user = null;
-      walletData = null;
+      if (sessionVersion == _sessionVersion) {
+        await api.clearToken();
+        isLoggedIn = false;
+        user = null;
+        walletData = null;
+      }
     }
 
-    notifyListeners();
+    if (sessionVersion == _sessionVersion) notifyListeners();
   }
 
   Future<void> login(String email, String password) async {
+    final sessionVersion = ++_sessionVersion;
     busy = true;
     error = null;
     notifyListeners();
 
     try {
       final result = await api.login(email, password);
+      if (sessionVersion != _sessionVersion) return;
 
       user = Map<String, dynamic>.from(
         result['user'] ?? {},
@@ -111,6 +122,7 @@ class AppState extends ChangeNotifier {
       // login payload with the canonical account profile.
       try {
         final profile = await api.me();
+        if (sessionVersion != _sessionVersion) return;
         user = Map<String, dynamic>.from(profile['user'] ?? profile);
       } catch (_) {
         // Keep the authenticated login response if profile refresh is
@@ -121,16 +133,20 @@ class AppState extends ChangeNotifier {
         await loadWallet();
         accountSyncError = null;
       } catch (e) {
-        accountSyncError = e.toString();
+        if (sessionVersion == _sessionVersion) {
+          accountSyncError = e.toString();
+        }
       }
 
-      await loadStorefront();
+      if (sessionVersion == _sessionVersion) await loadStorefront();
     } catch (e) {
-      error = e.toString();
+      if (sessionVersion == _sessionVersion) error = e.toString();
       rethrow;
     } finally {
-      busy = false;
-      notifyListeners();
+      if (sessionVersion == _sessionVersion) {
+        busy = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -313,28 +329,36 @@ class AppState extends ChangeNotifier {
 
   Future<void> refreshAccount() async {
     if (!isLoggedIn || syncingAccount) return;
+    final sessionVersion = _sessionVersion;
     syncingAccount = true;
     accountSyncError = null;
     notifyListeners();
     try {
       final profile = await api.me();
+      if (sessionVersion != _sessionVersion || !isLoggedIn) return;
       user = Map<String, dynamic>.from(profile['user'] ?? profile);
       await loadWallet();
     } catch (e) {
-      accountSyncError = e.toString();
+      if (sessionVersion == _sessionVersion) accountSyncError = e.toString();
       rethrow;
     } finally {
-      syncingAccount = false;
-      notifyListeners();
+      if (sessionVersion == _sessionVersion) {
+        syncingAccount = false;
+        notifyListeners();
+      }
     }
   }
 
   Future<void> loadWallet() async {
-    walletData = await api.wallet();
+    final sessionVersion = _sessionVersion;
+    final result = await api.wallet();
+    if (sessionVersion != _sessionVersion || !isLoggedIn) return;
+    walletData = result;
     notifyListeners();
   }
 
   Future<void> logout() async {
+    ++_sessionVersion;
     // Clear private account data in the UI immediately. A network failure
     // must never leave the previous reseller's wallet/profile visible.
     isLoggedIn = false;
