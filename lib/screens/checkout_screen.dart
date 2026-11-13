@@ -386,10 +386,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       contentPadding: EdgeInsets.zero,
                       value: 'pickup',
                       groupValue: bankOption,
-                      onChanged: (value) => setState(() {
-                        bankOption = value!;
-                        preview = null;
-                      }),
+                      onChanged: (value) {
+                        checkoutAttemptKey = null;
+                        setState(() {
+                          bankOption = value!;
+                          preview = null;
+                        });
+                      },
                       title: Text(bankPickupLabel),
                     ),
                   ],
