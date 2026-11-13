@@ -30,6 +30,17 @@ class _WalletScreenState extends State<WalletScreen> {
     });
   }
 
+  Future<void> _login() async {
+    final result = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginScreen()),
+    );
+    if (!mounted) return;
+    if (result == true || context.read<AppState>().isLoggedIn) {
+      await load();
+    }
+  }
+
   Future<void> load() async {
     final state = context.read<AppState>();
     if (!state.isLoggedIn) {
@@ -37,6 +48,7 @@ class _WalletScreenState extends State<WalletScreen> {
       return;
     }
 
+    final requestedUserId = state.user?['id']?.toString();
     setState(() {
       loading = true;
       error = null;
@@ -49,9 +61,17 @@ class _WalletScreenState extends State<WalletScreen> {
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
-      if (mounted) setState(() => transactions = rows);
+      if (mounted &&
+          context.read<AppState>().isLoggedIn &&
+          context.read<AppState>().user?['id']?.toString() == requestedUserId) {
+        setState(() => transactions = rows);
+      }
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted &&
+          context.read<AppState>().isLoggedIn &&
+          context.read<AppState>().user?['id']?.toString() == requestedUserId) {
+        setState(() => error = e.toString());
+      }
     } finally {
       if (mounted) setState(() => loading = false);
     }
@@ -101,11 +121,7 @@ class _WalletScreenState extends State<WalletScreen> {
                       ),
                       const SizedBox(height: 18),
                       FilledButton(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const LoginScreen()),
-                        ),
+                        onPressed: _login,
                         child: const Text('LOGIN'),
                       ),
                     ],
