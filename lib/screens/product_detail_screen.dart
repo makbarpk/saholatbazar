@@ -189,11 +189,17 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           '${description.isEmpty ? '' : '$description\n\n'}'
           'My Selling Price: Rs. $enteredPrice';
 
-      // A single Android share action contains all selected images and text.
-      // The user chooses WhatsApp once; no second share dialog is opened.
+      // First share every product photo together, without the caption.
       await Share.shareXFiles(
         files,
-        text: message,
+        subject: widget.product.name,
+      );
+
+      // After the image-share sheet closes (normally when the user returns
+      // from WhatsApp), open a separate text share for description and price.
+      if (!mounted) return;
+      await Share.share(
+        message,
         subject: widget.product.name,
       );
     } catch (e) {
