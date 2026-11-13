@@ -121,7 +121,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               if (value == null || value <= 0) return;
               Navigator.pop(dialogContext, priceController.text.trim());
             },
-            child: const Text('Continue'),
+            child: const Text('Share'),
           ),
         ],
       ),
@@ -144,28 +144,36 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     try {
       final files = <XFile>[];
       for (var i = 0; i < imageUrls.length; i++) {
-        final response = await http
-            .get(Uri.parse(imageUrls[i]))
-            .timeout(const Duration(seconds: 30));
-        if (response.statusCode < 200 || response.statusCode >= 300) {
-          continue;
+        try {
+          final response = await http
+              .get(Uri.parse(imageUrls[i]))
+              .timeout(const Duration(seconds: 30));
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            continue;
+          }
+
+          final contentType =
+              response.headers['content-type'] ?? 'image/jpeg';
+          if (!contentType.toLowerCase().startsWith('image/')) continue;
+
+          final extension = contentType.toLowerCase().contains('png')
+              ? 'png'
+              : contentType.toLowerCase().contains('webp')
+                  ? 'webp'
+                  : contentType.toLowerCase().contains('gif')
+                      ? 'gif'
+                      : 'jpg';
+
+          files.add(
+            XFile.fromData(
+              response.bodyBytes,
+              name: 'saholat-product-${widget.product.id}-${i + 1}.$extension',
+              mimeType: contentType,
+            ),
+          );
+        } catch (_) {
+          // Skip an unavailable gallery image; continue with the others.
         }
-        final contentType = response.headers['content-type'] ?? 'image/jpeg';
-        if (!contentType.toLowerCase().startsWith('image/')) continue;
-        final extension = contentType.toLowerCase().contains('png')
-            ? 'png'
-            : contentType.toLowerCase().contains('webp')
-                ? 'webp'
-                : contentType.toLowerCase().contains('gif')
-                    ? 'gif'
-                    : 'jpg';
-        files.add(
-          XFile.fromData(
-            response.bodyBytes,
-            name: 'saholat-product-${widget.product.id}-${i + 1}.$extension',
-            mimeType: contentType,
-          ),
-        );
       }
 
       if (!mounted) return;
@@ -176,40 +184,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         return;
       }
 
-      // First share only the product pictures. No website price is attached.
+      final description = _plainDescription();
+      final message = '${widget.product.name}\n\n'
+          '${description.isEmpty ? '' : '$description\n\n'}'
+          'My Selling Price: Rs. $enteredPrice';
+
+      // A single Android share action contains all selected images and text.
+      // The user chooses WhatsApp once; no second share dialog is opened.
       await Share.shareXFiles(
         files,
+        text: message,
         subject: widget.product.name,
       );
-
-      if (!mounted) return;
-      final sendText = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: const Text('Pictures shared?'),
-          content: const Text(
-            'Pictures share karne ke baad ab description aur aapki selling price alag message mein bhejein.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: const Text('Not now'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('Send description & price'),
-            ),
-          ],
-        ),
-      );
-
-      if (sendText == true && mounted) {
-        final description = _plainDescription();
-        final message = '${widget.product.name}\n\n'
-            '${description.isEmpty ? '' : '$description\n\n'}'
-            'My Selling Price: Rs. ${enteredPrice}';
-        await Share.share(message, subject: widget.product.name);
-      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
