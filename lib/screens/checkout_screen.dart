@@ -159,6 +159,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   void _selectPayment(String value) {
+    checkoutAttemptKey = null;
     setState(() {
       payment = value;
       bankOption = 'delivery';
@@ -277,6 +278,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           controller: controller,
           keyboardType: type,
           onChanged: (_) {
+            // A changed checkout payload must receive a fresh idempotency key.
+            // If the network failed without edits, keep the same key for retry.
+            checkoutAttemptKey = null;
             if (preview != null) setState(() => preview = null);
           },
           decoration: InputDecoration(
@@ -369,10 +373,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       contentPadding: EdgeInsets.zero,
                       value: 'delivery',
                       groupValue: bankOption,
-                      onChanged: (value) => setState(() {
-                        bankOption = value!;
-                        preview = null;
-                      }),
+                      onChanged: (value) {
+                        checkoutAttemptKey = null;
+                        setState(() {
+                          bankOption = value!;
+                          preview = null;
+                        });
+                      },
                       title: Text(bankDeliveryLabel),
                     ),
                     RadioListTile<String>(
@@ -437,7 +444,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     CheckboxListTile(
                       contentPadding: EdgeInsets.zero,
                       value: saveCustomer,
-                      onChanged: (value) => setState(() => saveCustomer = value ?? false),
+                      onChanged: (value) {
+                        checkoutAttemptKey = null;
+                        setState(() => saveCustomer = value ?? false);
+                      },
                       title: const Text('Save this customer in my Reseller Customer database'),
                       subtitle: const Text('The existing checkout saves the customer when the order is placed.'),
                       controlAffinity: ListTileControlAffinity.leading,
