@@ -6,8 +6,12 @@ class Product {
   final String image;
   final String stockStatus;
   final String sku;
+  final bool isMarketplaceVendor;
+  final String storeName;
+  final double? storeRating;
+  final int? ratingCount;
 
-  const Product({required this.id, required this.name, required this.type, required this.price, required this.image, required this.stockStatus, required this.sku});
+  const Product({required this.id, required this.name, required this.type, required this.price, required this.image, required this.stockStatus, required this.sku, this.isMarketplaceVendor = false, this.storeName = '', this.storeRating, this.ratingCount});
 
   factory Product.fromJson(Map<String, dynamic> json) => Product(
     id: (json['id'] as num?)?.toInt() ?? 0,
@@ -17,6 +21,10 @@ class Product {
     image: json['image']?.toString() ?? '',
     stockStatus: json['stock_status']?.toString() ?? '',
     sku: json['sku']?.toString() ?? '',
+    isMarketplaceVendor: json['is_marketplace_vendor'] == true,
+    storeName: json['store_name']?.toString() ?? '',
+    storeRating: double.tryParse(json['store_rating']?.toString() ?? ''),
+    ratingCount: (json['rating_count'] as num?)?.toInt(),
   );
 }
 
