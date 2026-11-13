@@ -1,17 +1,74 @@
 import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+
 import '../main.dart';
 import '../state/app_state.dart';
 import 'login_screen.dart';
 
-class CheckoutScreen extends StatefulWidget { const CheckoutScreen({super.key}); @override State<CheckoutScreen> createState() => _CheckoutScreenState(); }
+class CheckoutScreen extends StatefulWidget {
+  const CheckoutScreen({super.key});
+
+  @override
+  State<CheckoutScreen> createState() => _CheckoutScreenState();
+}
+
 class _CheckoutScreenState extends State<CheckoutScreen> {
-  final name = TextEditingController(); final phone = TextEditingController(); final email = TextEditingController();
-  final address = TextEditingController(); final city = TextEditingController(); final note = TextEditingController(); final profit = TextEditingController(text: '0'); final coupon = TextEditingController();
-  bool saveCustomer = true; bool loadingSettings = true; bool submitting = false; String payment = 'cod'; String bankOption = 'delivery';
-  Map<String, dynamic>? preview; String? settingsError;
-  @override void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => _requireLoginThenLoadSettings()); }
+  final name = TextEditingController();
+  final phone = TextEditingController();
+  final email = TextEditingController();
+  final address = TextEditingController();
+  final city = TextEditingController();
+  final note = TextEditingController();
+  final profit = TextEditingController(text: '0');
+  final coupon = TextEditingController();
+
+  bool saveCustomer = true;
+  bool loadingSettings = true;
+  bool submitting = false;
+  String payment = 'cod';
+  String bankOption = 'delivery';
+  String? checkoutAttemptKey;
+
+  Map<String, dynamic>? preview;
+  Map<String, dynamic>? checkoutSettings;
+  List<Map<String, dynamic>> bankGateways = [];
+  String? settingsError;
+
+  bool get isBankTransfer =>
+      bankGateways.any((gateway) => gateway['id']?.toString() == payment);
+
+  bool get isPickup =>
+      payment == 'sm_pickup' || (isBankTransfer && bankOption == 'pickup');
+
+  String get selectedPaymentTitle {
+    if (payment == 'cod') return 'Cash on Delivery';
+    if (payment == 'sm_pickup') return 'Shop Pickup';
+    final selected = bankGateways.where((g) => g['id']?.toString() == payment);
+    return selected.isEmpty ? 'Bank Transfer' : selected.first['title']?.toString() ?? 'Bank Transfer';
+  }
+
+  String get bankDeliveryLabel {
+    final bank = checkoutSettings?['bank_transfer'];
+    return bank is Map
+        ? bank['delivery_label']?.toString() ?? 'Deliver with Zero COD'
+        : 'Deliver with Zero COD';
+  }
+
+  String get bankPickupLabel {
+    final bank = checkoutSettings?['bank_transfer'];
+    return bank is Map
+        ? bank['pickup_label']?.toString() ?? 'Paid Pickup'
+        : 'Paid Pickup';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _requireLoginThenLoadSettings());
+  }
+
   Future<void> _requireLoginThenLoadSettings() async {
     final state = context.read<AppState>();
     if (!state.isLoggedIn) {
@@ -27,64 +84,429 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     if (mounted) await loadSettings();
   }
-  @override void dispose() { for (final c in [name,phone,email,address,city,note,profit,coupon]) { c.dispose(); } super.dispose(); }
-  Future<void> loadSettings() async { try { await context.read<AppState>().api.checkoutSettings(); } catch(e) { settingsError=e.toString(); } if(mounted) setState(()=>loadingSettings=false); }
-  Map<String, dynamic> get basePayload => {
-    'items': context.read<AppState>().cart.map((e)=>e.toOrderJson()).toList(),
-    'total_profit': payment == 'cod' ? (double.tryParse(profit.text) ?? 0) : 0,
-    'payment_method': payment,
-    'bank_option': bankOption,
-    'customer_name': name.text.trim(), 'customer_phone': phone.text.trim(), 'customer_email': email.text.trim(),
-    'address_1': address.text.trim(), 'city': city.text.trim(), 'order_note': note.text.trim(),
-    'save_customer': saveCustomer,
-    if (coupon.text.trim().isNotEmpty) 'coupons': [coupon.text.trim()],
-  };
-  Future<void> refreshPreview() async {
-    if (payment != 'cod') { setState(()=>preview=null); return; }
-    setState(()=>submitting=true);
-    try { final p = await context.read<AppState>().api.preview({'items': basePayload['items'], 'total_profit': basePayload['total_profit'], 'payment_method': 'cod'}); if(mounted) setState(()=>preview=p); }
-    catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Preview: $e'))); }
-    finally { if(mounted) setState(()=>submitting=false); }
-  }
-  Future<void> placeOrder() async {
-    if(name.text.trim().isEmpty || phone.text.trim().isEmpty || (payment != 'sm_pickup' && (address.text.trim().isEmpty || city.text.trim().isEmpty))) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Please complete customer name, phone and delivery address/city.'))); return;
+
+  @override
+  void dispose() {
+    for (final controller in [
+      name, phone, email, address, city, note, profit, coupon,
+    ]) {
+      controller.dispose();
     }
-    if(payment == 'cod' && (double.tryParse(profit.text) ?? -1) < 0) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter a valid reseller profit amount.'))); return; }
-    if(payment == 'cod' && preview == null) { await refreshPreview(); if(preview == null) return; }
-    final confirmed = await showDialog<bool>(context: context, builder: (_) => AlertDialog(title: const Text('Confirm order'), content: Text(payment == 'cod' ? 'Customer payable: Rs. ${preview?['customer_total_before_tax'] ?? 'Please confirm'}\nReseller net profit: Rs. ${preview?['net_reseller_profit'] ?? 'Please confirm'}\n\nThe website will calculate final taxes and totals.' : 'Submit this order using ${payment == 'sm_pickup' ? 'Shop Pickup' : 'Bank Transfer'}?'), actions: [TextButton(onPressed: ()=>Navigator.pop(context,false), child: const Text('Review')), FilledButton(onPressed: ()=>Navigator.pop(context,true), child: const Text('Place order'))]));
-    if(confirmed != true) return;
-    setState(()=>submitting=true);
-    try {
-      final rng=Random.secure(); final key='sbapp-${DateTime.now().microsecondsSinceEpoch}-${rng.nextInt(999999)}';
-      final result=await context.read<AppState>().api.createOrder({...basePayload, 'idempotency_key': key});
-      final order=Map<String,dynamic>.from(result['order'] ?? {});
-      if(!mounted)return;
-      context.read<AppState>().clearCart();
-      await showDialog<void>(context: context, barrierDismissible:false, builder: (_) => AlertDialog(title: const Text('Order submitted'), content: Text('Order #${order['number'] ?? order['id'] ?? ''}\nStatus: ${order['status'] ?? 'received'}\nCustomer payable: Rs. ${order['customer_payable_total'] ?? ''}\nNet reseller profit: Rs. ${order['net_reseller_profit'] ?? '0'}'), actions: [FilledButton(onPressed: ()=>Navigator.pop(context), child: const Text('Done'))]));
-      if(mounted) Navigator.pop(context);
-    } catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
-    finally { if(mounted) setState(()=>submitting=false); }
+    super.dispose();
   }
-  Widget field(String label, TextEditingController c, {TextInputType type=TextInputType.text, bool optional=false}) => Padding(padding: const EdgeInsets.only(bottom:12), child: TextField(controller:c, keyboardType:type, onChanged: (_) { if(preview!=null) setState(()=>preview=null); }, decoration: InputDecoration(labelText: optional ? '$label (optional)' : label)));
-  @override Widget build(BuildContext context) => Scaffold(appBar: AppBar(title: const Text('Checkout')), body: loadingSettings ? const Center(child:CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(16), children: [
-    if(settingsError!=null) Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.orange.shade50,borderRadius:BorderRadius.circular(12)), child: Text('Checkout settings warning: $settingsError')),
-    const Text('Customer information',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)), const SizedBox(height:12), field('Customer full name',name), field('Mobile number',phone,type:TextInputType.phone), if(payment!='sm_pickup') field('Email',email,type:TextInputType.emailAddress,optional:true),
-    const SizedBox(height:8), const Text('Delivery address',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)), const SizedBox(height:12),
-    if(payment!='sm_pickup') ...[field('Complete address',address),field('City',city)],
-    if(payment!='sm_pickup') field('Order note',note,optional:true),
-    const SizedBox(height:8), const Text('Payment method',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
-    RadioListTile<String>(contentPadding:EdgeInsets.zero,value:'cod',groupValue:payment,onChanged:(v){setState(() { payment=v!; preview=null; });},title:const Text('Cash on Delivery')),
-    RadioListTile<String>(contentPadding:EdgeInsets.zero,value:'sm_pickup',groupValue:payment,onChanged:(v){setState(() { payment=v!; preview=null; });},title:const Text('Shop Pickup')),
-    const SizedBox(height:8), if(payment=='cod') ...[
-      const Text('Your total reseller profit',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)), const SizedBox(height:8), field('Profit for the complete order (Rs.)',profit,type:TextInputType.number),
-      field('Coupon code',coupon,optional:true),
-      CheckboxListTile(contentPadding:EdgeInsets.zero,value:saveCustomer,onChanged:(v)=>setState(()=>saveCustomer=v??false),title:const Text('Save this customer in my Reseller Customer database'),subtitle:const Text('The existing checkout saves the customer when the order is placed.'),controlAffinity:ListTileControlAffinity.leading),
-      OutlinedButton.icon(onPressed:submitting?null:refreshPreview,icon:const Icon(Icons.calculate_outlined),label:const Text('Calculate order using website rules')),
-      if(preview!=null) Container(margin:const EdgeInsets.only(top:12),padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(16)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Website checkout estimate',style:TextStyle(fontWeight:FontWeight.w800)),const SizedBox(height:10),_row('Products',preview!['items_subtotal']),_row('Delivery',preview!['delivery_charge']),_row('Handling',preview!['handling_charge']),_row('Reseller profit',preview!['total_order_profit']),_row('COD deduction from profit',preview!['cod_deducted_from_profit']),const Divider(),_row('Customer pays',preview!['customer_total_before_tax'],bold:true),_row('Net reseller profit',preview!['net_reseller_profit'],bold:true,color:Colors.green),Text(preview!['tax_note']?.toString()??'Final tax is calculated by WooCommerce.',style:const TextStyle(fontSize:11,color:Colors.black54)), const SizedBox(height:4), const Text('Coupon discounts are validated and applied by WooCommerce when the order is submitted.',style:TextStyle(fontSize:11,color:Colors.black54))])),
-    ] else const Padding(padding:EdgeInsets.symmetric(vertical:8),child:Text('Pickup orders do not include reseller profit. Address fields are hidden.',style:TextStyle(color:Colors.black54))),
-    const SizedBox(height:20), FilledButton(style:FilledButton.styleFrom(backgroundColor:brandMaroon,padding:const EdgeInsets.all(16)),onPressed:submitting?null:placeOrder,child:submitting?const SizedBox(height:18,width:18,child:CircularProgressIndicator(strokeWidth:2,color:Colors.white)):const Text('PLACE ORDER')),
-    const SizedBox(height:10), const Text('Final pricing, shipping, tax, stock and order validation are performed by your WordPress website.',textAlign:TextAlign.center,style:TextStyle(fontSize:11,color:Colors.black54)),
-  ]));
-  Widget _row(String label,dynamic value,{bool bold=false,Color? color})=>Padding(padding:const EdgeInsets.symmetric(vertical:4),child:Row(children:[Expanded(child:Text(label,style:TextStyle(fontWeight:bold?FontWeight.w800:FontWeight.normal,color:color))),Text('Rs. ${value??'0'}',style:TextStyle(fontWeight:bold?FontWeight.w800:FontWeight.normal,color:color))]));
+
+  Future<void> loadSettings() async {
+    try {
+      final result = await context.read<AppState>().api.checkoutSettings();
+      final bank = result['bank_transfer'];
+      final rawGateways = bank is Map ? bank['gateways'] : null;
+      final gateways = rawGateways is List
+          ? rawGateways
+              .whereType<Map>()
+              .map((row) => Map<String, dynamic>.from(row))
+              .where((row) => (row['id']?.toString() ?? '').isNotEmpty)
+              .toList()
+          : <Map<String, dynamic>>[];
+      if (mounted) {
+        setState(() {
+          checkoutSettings = result;
+          bankGateways = gateways;
+        });
+      }
+    } catch (e) {
+      settingsError = e.toString();
+    }
+    if (mounted) setState(() => loadingSettings = false);
+  }
+
+  Map<String, dynamic> get basePayload => {
+        'items': context.read<AppState>().cart.map((e) => e.toOrderJson()).toList(),
+        'total_profit': payment == 'cod' ? (double.tryParse(profit.text) ?? 0) : 0,
+        'payment_method': payment,
+        'bank_option': bankOption,
+        'customer_name': name.text.trim(),
+        'customer_phone': phone.text.trim(),
+        'customer_email': email.text.trim(),
+        'address_1': address.text.trim(),
+        'city': city.text.trim(),
+        'order_note': note.text.trim(),
+        'save_customer': saveCustomer,
+        if (coupon.text.trim().isNotEmpty) 'coupons': [coupon.text.trim()],
+      };
+
+  Future<void> refreshPreview() async {
+    if (payment != 'cod') {
+      setState(() => preview = null);
+      return;
+    }
+    setState(() => submitting = true);
+    try {
+      final result = await context.read<AppState>().api.preview({
+        'items': basePayload['items'],
+        'total_profit': basePayload['total_profit'],
+        'payment_method': 'cod',
+      });
+      if (mounted) setState(() => preview = result);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Preview: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
+  }
+
+  void _selectPayment(String value) {
+    setState(() {
+      payment = value;
+      bankOption = 'delivery';
+      preview = null;
+    });
+  }
+
+  String _newIdempotencyKey() {
+    final random = Random.secure();
+    return 'sbapp-${DateTime.now().microsecondsSinceEpoch}-${random.nextInt(999999)}';
+  }
+
+  Future<void> placeOrder() async {
+    if (name.text.trim().isEmpty || phone.text.trim().isEmpty ||
+        (!isPickup && (address.text.trim().isEmpty || city.text.trim().isEmpty))) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please complete customer name, phone and delivery address/city.')),
+      );
+      return;
+    }
+    if (payment == 'cod' && (double.tryParse(profit.text) ?? -1) < 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid reseller profit amount.')),
+      );
+      return;
+    }
+    if (isBankTransfer && !['delivery', 'pickup'].contains(bankOption)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Choose Bank Transfer delivery or paid pickup.')),
+      );
+      return;
+    }
+    if (payment == 'cod' && preview == null) {
+      await refreshPreview();
+      if (preview == null || !mounted) return;
+    }
+
+    final confirmationText = payment == 'cod'
+        ? 'Customer payable: Rs. ${preview?['customer_total_before_tax'] ?? 'Please confirm'}\nReseller net profit: Rs. ${preview?['net_reseller_profit'] ?? 'Please confirm'}\n\nThe website will calculate final taxes and totals.'
+        : 'Payment: $selectedPaymentTitle'
+            '${isBankTransfer ? '\nOption: ${bankOption == 'pickup' ? bankPickupLabel : bankDeliveryLabel}' : ''}'
+            '\n\nSubmit this order using the existing website checkout rules?';
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Confirm order'),
+        content: Text(confirmationText),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Review'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Place order'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => submitting = true);
+    checkoutAttemptKey ??= _newIdempotencyKey();
+    try {
+      final result = await context.read<AppState>().api.createOrder({
+        ...basePayload,
+        'idempotency_key': checkoutAttemptKey,
+      });
+      final order = Map<String, dynamic>.from(result['order'] ?? {});
+      if (!mounted) return;
+      context.read<AppState>().clearCart();
+
+      final needsReview = result['success'] == false && result['order_created'] == true;
+      final detail = 'Order #${order['number'] ?? order['id'] ?? ''}\n'
+          'Status: ${order['status'] ?? 'received'}\n'
+          'Customer payable: Rs. ${order['customer_payable_total'] ?? order['total'] ?? ''}\n'
+          'Net reseller profit: Rs. ${order['net_reseller_profit'] ?? '0'}'
+          '${needsReview ? '\n\n${result['message'] ?? 'The order was created. Please check its status before taking any further action.'}' : ''}';
+
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => AlertDialog(
+          title: Text(needsReview ? 'Order created — review required' : 'Order submitted'),
+          content: Text(detail),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Done'),
+            ),
+          ],
+        ),
+      );
+      if (mounted) Navigator.pop(context);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => submitting = false);
+    }
+  }
+
+  Widget field(
+    String label,
+    TextEditingController controller, {
+    TextInputType type = TextInputType.text,
+    bool optional = false,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          controller: controller,
+          keyboardType: type,
+          onChanged: (_) {
+            if (preview != null) setState(() => preview = null);
+          },
+          decoration: InputDecoration(
+            labelText: optional ? '$label (optional)' : label,
+          ),
+        ),
+      );
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('Checkout')),
+        body: loadingSettings
+            ? const Center(child: CircularProgressIndicator())
+            : ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  if (settingsError != null)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.orange.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text('Checkout settings warning: $settingsError'),
+                    ),
+                  const Text(
+                    'Customer information',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 12),
+                  field('Customer full name', name),
+                  field('Mobile number', phone, type: TextInputType.phone),
+                  if (!isPickup)
+                    field('Email', email, type: TextInputType.emailAddress, optional: true),
+                  if (!isPickup) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Delivery address',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 12),
+                    field('Complete address', address),
+                    field('City', city),
+                    field('Order note', note, optional: true),
+                  ],
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Payment method',
+                    style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                  ),
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero,
+                    value: 'cod',
+                    groupValue: payment,
+                    onChanged: (value) => _selectPayment(value!),
+                    title: const Text('Cash on Delivery'),
+                  ),
+                  RadioListTile<String>(
+                    contentPadding: EdgeInsets.zero,
+                    value: 'sm_pickup',
+                    groupValue: payment,
+                    onChanged: (value) => _selectPayment(value!),
+                    title: const Text('Shop Pickup'),
+                  ),
+                  if (bankGateways.isNotEmpty) ...[
+                    const Divider(),
+                    const Text(
+                      'Bank Transfer',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    ...bankGateways.map((gateway) {
+                      final id = gateway['id'].toString();
+                      return RadioListTile<String>(
+                        contentPadding: EdgeInsets.zero,
+                        value: id,
+                        groupValue: payment,
+                        onChanged: (value) => _selectPayment(value!),
+                        title: Text(gateway['title']?.toString() ?? 'Bank Transfer'),
+                        subtitle: const Text('No reseller profit / no COD collection'),
+                      );
+                    }),
+                  ],
+                  if (isBankTransfer) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      'Choose bank transfer fulfilment',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      value: 'delivery',
+                      groupValue: bankOption,
+                      onChanged: (value) => setState(() {
+                        bankOption = value!;
+                        preview = null;
+                      }),
+                      title: Text(bankDeliveryLabel),
+                    ),
+                    RadioListTile<String>(
+                      contentPadding: EdgeInsets.zero,
+                      value: 'pickup',
+                      groupValue: bankOption,
+                      onChanged: (value) => setState(() {
+                        bankOption = value!;
+                        preview = null;
+                      }),
+                      title: Text(bankPickupLabel),
+                    ),
+                  ],
+                  if (payment == 'cod') ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Your total reseller profit',
+                      style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 8),
+                    field('Profit for the complete order (Rs.)', profit, type: TextInputType.number),
+                    OutlinedButton.icon(
+                      onPressed: submitting ? null : refreshPreview,
+                      icon: const Icon(Icons.calculate_outlined),
+                      label: const Text('Calculate order using website rules'),
+                    ),
+                    if (preview != null)
+                      Container(
+                        margin: const EdgeInsets.only(top: 12),
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Website checkout estimate', style: TextStyle(fontWeight: FontWeight.w800)),
+                            const SizedBox(height: 10),
+                            _row('Products', preview!['items_subtotal']),
+                            _row('Delivery', preview!['delivery_charge']),
+                            _row('Handling', preview!['handling_charge']),
+                            _row('Reseller profit', preview!['total_order_profit']),
+                            _row('COD deduction from profit', preview!['cod_deducted_from_profit']),
+                            const Divider(),
+                            _row('Customer pays', preview!['customer_total_before_tax'], bold: true),
+                            _row('Net reseller profit', preview!['net_reseller_profit'], bold: true, color: Colors.green),
+                            Text(
+                              preview!['tax_note']?.toString() ?? 'Final tax is calculated by WooCommerce.',
+                              style: const TextStyle(fontSize: 11, color: Colors.black54),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text(
+                              'Coupon discounts are validated and applied by WooCommerce when the order is submitted.',
+                              style: TextStyle(fontSize: 11, color: Colors.black54),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                  if (!isPickup)
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: saveCustomer,
+                      onChanged: (value) => setState(() => saveCustomer = value ?? false),
+                      title: const Text('Save this customer in my Reseller Customer database'),
+                      subtitle: const Text('The existing checkout saves the customer when the order is placed.'),
+                      controlAffinity: ListTileControlAffinity.leading,
+                    ),
+                  const SizedBox(height: 8),
+                  field('Coupon code', coupon, optional: true),
+                  if (isPickup)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Pickup orders do not include delivery address, reseller profit or delivery charges.',
+                        style: TextStyle(color: Colors.black54),
+                      ),
+                    )
+                  else if (isBankTransfer)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        'Bank Transfer does not include reseller profit or COD deduction. Delivery / Paid Pickup charges follow the existing website settings.',
+                        style: TextStyle(color: Colors.black54),
+                      ),
+                    ),
+                  const SizedBox(height: 20),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: brandMaroon,
+                      padding: const EdgeInsets.all(16),
+                    ),
+                    onPressed: submitting ? null : placeOrder,
+                    child: submitting
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Text('PLACE ORDER'),
+                  ),
+                  const SizedBox(height: 10),
+                  const Text(
+                    'Final pricing, shipping, tax, stock and order validation are performed by your WordPress website.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: 11, color: Colors.black54),
+                  ),
+                ],
+              ),
+      );
+
+  Widget _row(String label, dynamic value, {bool bold = false, Color? color}) =>
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontWeight: bold ? FontWeight.w800 : FontWeight.normal,
+                  color: color,
+                ),
+              ),
+            ),
+            Text(
+              'Rs. ${value ?? '0'}',
+              style: TextStyle(
+                fontWeight: bold ? FontWeight.w800 : FontWeight.normal,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      );
 }
