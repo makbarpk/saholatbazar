@@ -19,6 +19,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   int variationId = 0;
   String variationLabel = '';
   double? variationPrice;
+  String? variationStockStatus;
   bool loading = true;
   bool sharing = false;
   int currentImageIndex = 0;
@@ -387,12 +388,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     return RadioListTile<int>(
                       value: id,
                       groupValue: variationId,
-                      onChanged: (value) => setState(() {
-                        variationId = value ?? 0;
-                        variationLabel = attrs;
-                        variationPrice =
-                            double.tryParse(v['price']?.toString() ?? '');
-                      }),
+                      onChanged: (v['stock_status']?.toString().toLowerCase() == 'outofstock')
+                          ? null
+                          : (value) => setState(() {
+                              variationId = value ?? 0;
+                              variationLabel = attrs;
+                              variationPrice = double.tryParse(v['price']?.toString() ?? '');
+                              variationStockStatus = v['stock_status']?.toString();
+                            }),
                       title: Text(attrs),
                       subtitle: Text(
                         'Rs. ${v['price'] ?? p.price} · ${v['stock_status'] ?? ''}',
@@ -432,6 +435,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                                 variationId: variationId,
                                 variationLabel: variationLabel,
                                 variationPrice: variationPrice,
+                                variationStockStatus: variationStockStatus,
                               );
                           ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
