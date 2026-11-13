@@ -13,6 +13,13 @@ class Product {
 
   const Product({required this.id, required this.name, required this.type, required this.price, required this.image, required this.stockStatus, required this.sku, this.isMarketplaceVendor = false, this.storeName = '', this.storeRating, this.ratingCount});
 
+  Map<String, dynamic> toJson() => {
+    'id': id, 'name': name, 'type': type, 'price': price, 'image': image,
+    'stock_status': stockStatus, 'sku': sku,
+    'is_marketplace_vendor': isMarketplaceVendor, 'store_name': storeName,
+    'store_rating': storeRating, 'rating_count': ratingCount,
+  };
+
   factory Product.fromJson(Map<String, dynamic> json) => Product(
     id: (json['id'] as num?)?.toInt() ?? 0,
     name: json['name']?.toString() ?? 'Product',
