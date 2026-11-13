@@ -68,10 +68,13 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  int _storefrontRequestId = 0;
+
   Future<void> loadStorefront({
     int category = 0,
     String search = '',
   }) async {
+    final requestId = ++_storefrontRequestId;
     busy = true;
     error = null;
     notifyListeners();
@@ -84,34 +87,36 @@ class AppState extends ChangeNotifier {
         category: category,
         search: search,
       );
-
+      if (requestId != _storefrontRequestId) return;
       products = result
-          .map(
-            (e) => Product.fromJson(
-              Map<String, dynamic>.from(e),
-            ),
-          )
+          .map((e) => Product.fromJson(Map<String, dynamic>.from(e)))
+          .where((product) => product.id > 0)
           .toList();
     } catch (e) {
       productError = e.toString();
+      if (requestId == _storefrontRequestId) products = [];
     }
 
-    try {
-      final result = await api.categories();
-
-      categories = result
-          .map(
-            (e) => Category.fromJson(
-              Map<String, dynamic>.from(e),
-            ),
-          )
-          .toList();
-    } catch (e) {
-      categoryError = e.toString();
+    // Categories are static storefront data; do not reload them on every
+    // category tap. This also prevents a slower old request replacing
+    // the products for the category the customer selected most recently.
+    if (categories.isEmpty) {
+      try {
+        final result = await api.categories();
+        if (requestId != _storefrontRequestId) return;
+        categories = result
+            .map((e) => Category.fromJson(Map<String, dynamic>.from(e)))
+            .where((categoryItem) => categoryItem.id > 0)
+            .toList();
+      } catch (e) {
+        categoryError = e.toString();
+      }
     }
+
+    if (requestId != _storefrontRequestId) return;
 
     if (productError != null && categoryError != null) {
-      error = 'Products: $productError\nCategories: $categoryError';
+      error = 'Products: $productError\\nCategories: $categoryError';
     } else if (productError != null) {
       error = productError;
     } else if (categoryError != null) {
