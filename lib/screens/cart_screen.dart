@@ -14,7 +14,14 @@ class CartScreen extends StatelessWidget {
         return Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)), child: Row(children: [
           ClipRRect(borderRadius: BorderRadius.circular(10), child: SizedBox(width: 68, height: 68, child: item.product.image.isNotEmpty ? Image.network(item.product.image, fit: BoxFit.cover) : const Icon(Icons.image))),
           const SizedBox(width: 12), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(item.product.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)), if (item.variationLabel.isNotEmpty) Text(item.variationLabel, style: const TextStyle(fontSize: 11, color: Colors.black54)), Text('Rs. ${item.unitPrice.toStringAsFixed(0)}', style: const TextStyle(color: brandMaroon, fontWeight: FontWeight.bold))])),
-          Row(children: [IconButton(onPressed: () => state.changeQuantity(item, -1), icon: const Icon(Icons.remove_circle_outline)), Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold)), IconButton(onPressed: () => state.changeQuantity(item, 1), icon: const Icon(Icons.add_circle_outline))]),
+          Row(children: [IconButton(onPressed: () => state.changeQuantity(item, -1), icon: const Icon(Icons.remove_circle_outline)), Text('${item.quantity}', style: const TextStyle(fontWeight: FontWeight.bold)), IconButton(onPressed: () {
+            final increased = state.changeQuantity(item, 1);
+            if (!increased) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('This product is currently out of stock')),
+              );
+            }
+          }, icon: const Icon(Icons.add_circle_outline))]),
         ]));
       })),
       Container(padding: const EdgeInsets.fromLTRB(18, 14, 18, 20), decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFEDE5E8)))), child: Column(children: [Row(children: [const Text('Products subtotal'), const Spacer(), Text('Rs. ${state.cartSubtotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800))]), const SizedBox(height: 12), SizedBox(width: double.infinity, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: brandMaroon, padding: const EdgeInsets.all(15)), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen())), child: const Text('PROCEED TO CHECKOUT')))])),
