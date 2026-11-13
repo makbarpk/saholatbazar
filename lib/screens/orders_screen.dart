@@ -260,7 +260,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
                             decoration: BoxDecoration(
-                              color: brandMaroon.withOpacity(.08),
+                              color: brandMaroon.withValues(alpha: .08),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
