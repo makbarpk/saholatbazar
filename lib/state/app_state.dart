@@ -124,9 +124,20 @@ class AppState extends ChangeNotifier {
         final profile = await api.me();
         if (sessionVersion != _sessionVersion) return;
         user = Map<String, dynamic>.from(profile['user'] ?? profile);
-      } catch (_) {
-        // Keep the authenticated login response if profile refresh is
-        // temporarily unavailable; the account can be refreshed later.
+      } catch (e) {
+        // A rejected token is not a successful login. Network/server errors
+        // may still allow the account to continue and refresh later.
+        if (e is ApiException && e.statusCode == 401) {
+          try {
+            await api.clearToken();
+          } catch (_) {}
+          if (sessionVersion == _sessionVersion) {
+            isLoggedIn = false;
+            user = null;
+            walletData = null;
+          }
+          throw ApiException('Login session was rejected. Please sign in again.', 401);
+        }
       }
 
       try {
@@ -339,7 +350,13 @@ class AppState extends ChangeNotifier {
       user = Map<String, dynamic>.from(profile['user'] ?? profile);
       await loadWallet();
     } catch (e) {
-      if (sessionVersion == _sessionVersion) accountSyncError = e.toString();
+      if (e is ApiException && e.statusCode == 401 &&
+          sessionVersion == _sessionVersion) {
+        // Expired/revoked website sessions must return to guest mode.
+        await logout();
+      } else if (sessionVersion == _sessionVersion) {
+        accountSyncError = e.toString();
+      }
       rethrow;
     } finally {
       if (sessionVersion == _sessionVersion) {
