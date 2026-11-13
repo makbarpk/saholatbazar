@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../main.dart';
 import '../state/app_state.dart';
+import 'login_screen.dart';
 
 class CheckoutScreen extends StatefulWidget { const CheckoutScreen({super.key}); @override State<CheckoutScreen> createState() => _CheckoutScreenState(); }
 class _CheckoutScreenState extends State<CheckoutScreen> {
@@ -10,7 +11,22 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final address = TextEditingController(); final city = TextEditingController(); final note = TextEditingController(); final profit = TextEditingController(text: '0'); final coupon = TextEditingController();
   bool saveCustomer = true; bool loadingSettings = true; bool submitting = false; String payment = 'cod'; String bankOption = 'delivery';
   Map<String, dynamic>? preview; String? settingsError;
-  @override void initState() { super.initState(); loadSettings(); }
+  @override void initState() { super.initState(); WidgetsBinding.instance.addPostFrameCallback((_) => _requireLoginThenLoadSettings()); }
+  Future<void> _requireLoginThenLoadSettings() async {
+    final state = context.read<AppState>();
+    if (!state.isLoggedIn) {
+      final loggedIn = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(builder: (_) => const LoginScreen()),
+      );
+      if (!mounted) return;
+      if (loggedIn != true || !context.read<AppState>().isLoggedIn) {
+        Navigator.pop(context);
+        return;
+      }
+    }
+    if (mounted) await loadSettings();
+  }
   @override void dispose() { for (final c in [name,phone,email,address,city,note,profit,coupon]) { c.dispose(); } super.dispose(); }
   Future<void> loadSettings() async { try { await context.read<AppState>().api.checkoutSettings(); } catch(e) { settingsError=e.toString(); } if(mounted) setState(()=>loadingSettings=false); }
   Map<String, dynamic> get basePayload => {
