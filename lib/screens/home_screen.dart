@@ -40,6 +40,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: Consumer<AppState>(
         builder: (context, state, _) {
+          final topCategories = state.categories
+              .where((category) => category.parent == 0)
+              .toList();
+
           return RefreshIndicator(
             onRefresh: () => state.loadStorefront(search: search.text),
             child: CustomScrollView(
@@ -123,13 +127,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                   ),
                 ),
-                if (state.categories.isNotEmpty)
+                if (topCategories.isNotEmpty)
                   SliverPadding(
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     sliver: SliverGrid(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
-                          final category = state.categories[index];
+                          final category = topCategories[index];
                           return InkWell(
                             borderRadius: BorderRadius.circular(14),
                             onTap: () => Navigator.push(
@@ -168,7 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           );
                         },
-                        childCount: state.categories.length,
+                        childCount: topCategories.length,
                       ),
                       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: 3,
