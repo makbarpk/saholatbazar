@@ -211,8 +211,10 @@ class AppState extends ChangeNotifier {
     int variationId = 0,
     String variationLabel = '',
     double? variationPrice,
+    String? variationStockStatus,
   }) {
-    if (product.stockStatus.toLowerCase() == 'outofstock') {
+    final effectiveStockStatus = variationStockStatus ?? product.stockStatus;
+    if (effectiveStockStatus.toLowerCase() == 'outofstock') {
       return false;
     }
 
@@ -229,6 +231,7 @@ class AppState extends ChangeNotifier {
           variationId: variationId,
           variationLabel: variationLabel,
           variationPrice: variationPrice,
+          variationStockStatus: variationStockStatus,
         ),
       );
     }
@@ -245,7 +248,7 @@ class AppState extends ChangeNotifier {
   bool changeQuantity(CartItem item, int delta) {
     // Re-check availability when increasing an item already in the cart.
     // Decreasing/removing must remain possible even if stock runs out.
-    if (delta > 0 && item.product.stockStatus.toLowerCase() == 'outofstock') {
+    if (delta > 0 && item.stockStatus.toLowerCase() == 'outofstock') {
       return false;
     }
 
