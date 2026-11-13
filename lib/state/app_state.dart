@@ -206,12 +206,16 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  void addToCart(
+  bool addToCart(
     Product product, {
     int variationId = 0,
     String variationLabel = '',
     double? variationPrice,
   }) {
+    if (product.stockStatus.toLowerCase() == 'outofstock') {
+      return false;
+    }
+
     final key = '${product.id}:$variationId';
 
     final existing = cart.where((e) => e.key == key).firstOrNull;
@@ -230,6 +234,7 @@ class AppState extends ChangeNotifier {
     }
 
     notifyListeners();
+    return true;
   }
 
   void clearCart() {
