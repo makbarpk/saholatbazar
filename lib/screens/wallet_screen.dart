@@ -46,7 +46,7 @@ class _WalletScreenState extends State<WalletScreen> {
           Text('Rs. ${w['balance'] ?? '0.00'}', style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w900)),
           const SizedBox(height: 8),
           Text('Withdrawable: Rs. ${w['withdrawable'] ?? '0.00'}', style: const TextStyle(color: Colors.white70)),
-        ]),
+        ])),
         const SizedBox(height: 16),
         const Text('Wallet is connected in read-only mode. Transactions and profit releases are managed by your existing Saholat Bazar wallet and reseller ledger.', style: TextStyle(color: Colors.black54, height: 1.5)),
       ]);
