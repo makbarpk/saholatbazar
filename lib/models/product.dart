@@ -49,9 +49,18 @@ class Category {
       imageUrl = rawImage.toString();
     }
 
+    final cleanName = (json['name']?.toString() ?? '')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&#038;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#039;', "'")
+        .replaceAll('&#8217;', '’')
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>');
+
     return Category(
       id: (json['id'] as num?)?.toInt() ?? 0,
-      name: json['name']?.toString() ?? '',
+      name: cleanName,
       slug: json['slug']?.toString() ?? '',
       parent: (json['parent'] as num?)?.toInt() ?? 0,
       count: (json['count'] as num?)?.toInt() ?? 0,
