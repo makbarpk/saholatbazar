@@ -1,0 +1,18 @@
+{
+  "id": "my-module",
+  "name": "My New Module",
+  "version": "1.0.0",
+  "description": "One line about what the module does.",
+  "order": 50,
+  "entry": "module.php",
+  "legacy": { "name": "", "file": "", "constant": "" },
+  "requires": ["WooCommerce"],
+  "schema": "MYM_Install::create_tables",
+  "activate": "MYM_Install::activate",
+  "deactivate": "MYM_Install::deactivate",
+  "tables": ["mym_items"],
+  "option_prefixes": ["mym_"],
+  "usermeta_prefixes": ["mym_"],
+  "postmeta_prefixes": ["_mym_"],
+  "admin_links": [ { "label": "My module", "page": "mym" } ]
+}
