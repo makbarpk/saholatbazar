@@ -85,7 +85,7 @@ class AccountScreen extends StatelessWidget {
       final name = u['display_name']?.toString() ?? u['name']?.toString() ?? 'Reseller';
       final email = u['email']?.toString() ?? '';
       return ListView(padding: const EdgeInsets.all(16), children: [
-        CircleAvatar(radius: 38, backgroundColor: const Color(0xFF6D1735).withOpacity(.1), child: const Icon(Icons.person, color: Color(0xFF6D1735), size: 40)),
+        CircleAvatar(radius: 38, backgroundColor: const Color(0xFF6D1735).withValues(alpha: .1), child: const Icon(Icons.person, color: Color(0xFF6D1735), size: 40)),
         const SizedBox(height: 14),
         Center(child: Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
         Center(child: Text(email, style: const TextStyle(color: Colors.black54))),
