@@ -85,15 +85,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             widget.product.name)
         .toString();
     return raw
-        .replaceAll(RegExp(r'<(br|\/p|\/div|\/li)\\s*\\/?\\s*>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<(br|/p|/div|/li)\\s*/?>', caseSensitive: false), '\n')
         .replaceAll(RegExp(r'<[^>]*>'), ' ')
         .replaceAll('&nbsp;', ' ')
+        .replaceAll('&#160;', ' ')
         .replaceAll('&amp;', '&')
         .replaceAll('&quot;', '"')
         .replaceAll('&#039;', "'")
+        .replaceAll('&lt;', '<')
+        .replaceAll('&gt;', '>')
         .replaceAll(RegExp(r'[ \\t]+'), ' ')
         .replaceAll(RegExp(r'\\n\\s*\\n+'), '\n')
-        .trim();
+        .trim();.trim();
   }
 
   Future<void> _startWhatsAppShare() async {
