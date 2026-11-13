@@ -27,6 +27,8 @@ class AppState extends ChangeNotifier {
   String _activeSearch = '';
 
   Map<String, dynamic>? walletData;
+  bool syncingAccount = false;
+  String? accountSyncError;
 
   Future<void> restoreSession() async {
     final saved = await api.token;
@@ -41,9 +43,18 @@ class AppState extends ChangeNotifier {
       );
 
       isLoggedIn = true;
+      // Pull the latest wallet balance from the website when a saved
+      // session is restored; the website remains the source of truth.
+      try {
+        await loadWallet();
+      } catch (e) {
+        accountSyncError = e.toString();
+      }
     } catch (_) {
       await api.clearToken();
       isLoggedIn = false;
+      user = null;
+      walletData = null;
     }
 
     notifyListeners();
@@ -62,6 +73,23 @@ class AppState extends ChangeNotifier {
       );
 
       isLoggedIn = true;
+
+      // Verify the token against the live website and replace any partial
+      // login payload with the canonical account profile.
+      try {
+        final profile = await api.me();
+        user = Map<String, dynamic>.from(profile['user'] ?? profile);
+      } catch (_) {
+        // Keep the authenticated login response if profile refresh is
+        // temporarily unavailable; the account can be refreshed later.
+      }
+
+      try {
+        await loadWallet();
+        accountSyncError = null;
+      } catch (e) {
+        accountSyncError = e.toString();
+      }
 
       await loadStorefront();
     } catch (e) {
@@ -230,6 +258,24 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> refreshAccount() async {
+    if (!isLoggedIn || syncingAccount) return;
+    syncingAccount = true;
+    accountSyncError = null;
+    notifyListeners();
+    try {
+      final profile = await api.me();
+      user = Map<String, dynamic>.from(profile['user'] ?? profile);
+      await loadWallet();
+    } catch (e) {
+      accountSyncError = e.toString();
+      rethrow;
+    } finally {
+      syncingAccount = false;
+      notifyListeners();
+    }
+  }
+
   Future<void> loadWallet() async {
     walletData = await api.wallet();
     notifyListeners();
@@ -240,6 +286,8 @@ class AppState extends ChangeNotifier {
 
     isLoggedIn = false;
     user = null;
+    walletData = null;
+    accountSyncError = null;
 
     cart.clear();
 
