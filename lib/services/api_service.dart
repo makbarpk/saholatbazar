@@ -40,6 +40,7 @@ class ApiService {
     Map<String, dynamic>? body,
     Map<String, String>? query,
     bool auth = true,
+    bool allowCreatedOrder = false,
   }) async {
     final uri = Uri.parse('$baseUrl$path');
 
@@ -122,7 +123,8 @@ class ApiService {
       );
     }
 
-    if (data is Map && data['success'] == false) {
+    if (data is Map && data['success'] == false &&
+        !(allowCreatedOrder && data['order_created'] == true)) {
       throw ApiException(
         data['message']?.toString() ?? 'Request failed.',
       );
@@ -395,6 +397,7 @@ class ApiService {
       'POST',
       '/reseller/orders',
       body: payload,
+      allowCreatedOrder: true,
     );
 
     return Map<String, dynamic>.from(data);
