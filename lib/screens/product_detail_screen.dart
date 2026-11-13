@@ -270,7 +270,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                               decoration: BoxDecoration(
                                 color: selected
                                     ? brandMaroon
-                                    : brandMaroon.withOpacity(0.22),
+                                    : brandMaroon.withValues(alpha: 0.22),
                                 borderRadius: BorderRadius.circular(8),
                               ),
                             );
