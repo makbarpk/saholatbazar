@@ -189,13 +189,118 @@ class ApiService {
       q['search'] = search.trim();
     }
 
-    final data = await _request(
-      'GET',
-      '/reseller/products',
-      query: q,
-    );
+    // Keep the Saholat Bazar reseller catalogue as the primary source.
+    // It supplies the store's normal reseller prices and product data.
+    try {
+      final data = await _request(
+        'GET',
+        '/reseller/products',
+        query: q,
+      );
 
-    return (data['products'] as List?) ?? [];
+      final resellerProducts =
+          data is Map ? (data['products'] as List?) ?? [] : <dynamic>[];
+
+      if (resellerProducts.isNotEmpty || category <= 0) {
+        return resellerProducts;
+      }
+    } catch (_) {
+      // For category browsing only, try the public WooCommerce Store API.
+      // Home catalogue/search continue to use the reseller endpoint.
+      if (category <= 0) rethrow;
+    }
+
+    if (category > 0) {
+      return _storeCategoryProducts(
+        page: page,
+        category: category,
+        search: search,
+      );
+    }
+
+    return [];
+  }
+
+  Future<List<dynamic>> _storeCategoryProducts({
+    required int page,
+    required int category,
+    required String search,
+  }) async {
+    final query = <String, String>{
+      'page': '$page',
+      'per_page': '24',
+      'category': '$category',
+    };
+
+    if (search.trim().isNotEmpty) {
+      query['search'] = search.trim();
+    }
+
+    final uri = Uri.parse(
+      'https://saholatbazar.com/wp-json/wc/store/v1/products',
+    ).replace(queryParameters: query);
+
+    try {
+      final response = await _client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ApiException(
+          'WooCommerce products request failed (HTTP ${response.statusCode}).',
+          response.statusCode,
+        );
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) {
+        throw ApiException('WooCommerce returned an invalid products list.');
+      }
+
+      return decoded.whereType<Map>().map((raw) {
+        final item = Map<String, dynamic>.from(raw);
+        final prices = item['prices'] is Map
+            ? Map<String, dynamic>.from(item['prices'])
+            : <String, dynamic>{};
+        final images = item['images'] is List
+            ? item['images'] as List
+            : <dynamic>[];
+
+        final rawPrice = num.tryParse(prices['price']?.toString() ?? '') ?? 0;
+        final minorUnit =
+            (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
+        var divisor = 1;
+        for (var i = 0; i < minorUnit.clamp(0, 6); i++) {
+          divisor *= 10;
+        }
+        final formattedPrice = (rawPrice / divisor)
+            .toStringAsFixed(minorUnit.clamp(0, 6));
+
+        String imageUrl = '';
+        if (images.isNotEmpty && images.first is Map) {
+          final firstImage = Map<String, dynamic>.from(images.first as Map);
+          imageUrl = firstImage['src']?.toString() ??
+              firstImage['thumbnail']?.toString() ??
+              '';
+        }
+
+        return <String, dynamic>{
+          'id': item['id'],
+          'name': item['name'] ?? 'Product',
+          'type': item['type'] ?? 'simple',
+          'price': formattedPrice,
+          'image': imageUrl,
+          'stock_status': item['is_in_stock'] == true ? 'instock' : 'outofstock',
+          'sku': item['sku'] ?? '',
+        };
+      }).toList();
+    } on TimeoutException {
+      throw ApiException('WooCommerce products request timed out.');
+    } on http.ClientException catch (e) {
+      throw ApiException('WooCommerce connection error: ${e.message}');
+    } on FormatException {
+      throw ApiException('WooCommerce returned invalid product data.');
+    }
   }
 
   Future<List<dynamic>> categories() async {
