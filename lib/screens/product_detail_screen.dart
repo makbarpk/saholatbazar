@@ -245,6 +245,70 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 7),
+                if ((detail?['is_marketplace_vendor'] == true ||
+                        p.isMarketplaceVendor) &&
+                    ((detail?['store_name']?.toString() ?? p.storeName).isNotEmpty)) ...[
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8F3F5),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFEDE5E8)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.storefront_outlined,
+                            color: brandMaroon, size: 22),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text('Sold by',
+                                  style: TextStyle(
+                                      fontSize: 11, color: Colors.black54)),
+                              Text(
+                                detail?['store_name']?.toString() ?? p.storeName,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w800),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Builder(builder: (context) {
+                          final rating = double.tryParse(
+                            (detail?['store_rating'] ?? p.storeRating)?.toString() ?? '',
+                          );
+                          final count = (detail?['rating_count'] as num?)?.toInt() ??
+                              p.ratingCount;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (rating != null) ...[
+                                Row(mainAxisSize: MainAxisSize.min, children: [
+                                  const Icon(Icons.star,
+                                      color: Color(0xFFFFB300), size: 17),
+                                  const SizedBox(width: 3),
+                                  Text(rating.toStringAsFixed(1),
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800)),
+                                ]),
+                                if (count != null && count > 0)
+                                  Text('$count ratings',
+                                      style: const TextStyle(
+                                          fontSize: 10, color: Colors.black54)),
+                              ] else
+                                const Text('No rating yet',
+                                    style: TextStyle(
+                                        fontSize: 11, color: Colors.black54)),
+                            ],
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 Text(
                   'Rs. ${p.price}',
                   style: const TextStyle(
