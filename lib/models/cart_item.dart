@@ -30,7 +30,7 @@ class CartItem {
       variationLabel: json['variation_label']?.toString() ?? '',
       variationPrice: double.tryParse(json['variation_price']?.toString() ?? ''),
       variationStockStatus: json['variation_stock_status']?.toString(),
-      quantity: ((json['quantity'] as num?)?.toInt() ?? 1).clamp(1, 999),
+      quantity: ((json['quantity'] as num?)?.toInt() ?? 1).clamp(1, 999).toInt(),
     );
   }
 
