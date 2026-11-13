@@ -400,6 +400,22 @@ class ApiService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> orders({
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final data = await _request(
+      'GET',
+      '/reseller/orders',
+      query: {
+        'page': '$page',
+        'per_page': '$perPage',
+      },
+    );
+
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<void> logout() async {
     try {
       await _request(
