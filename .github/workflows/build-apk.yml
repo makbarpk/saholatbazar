@@ -16,7 +16,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Setup Java
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -30,6 +30,39 @@ jobs:
       - name: Generate Android Project
         run: flutter create --platforms=android .
 
+      - name: Ensure Android Internet Permission
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("android/app/src/main/AndroidManifest.xml")
+          content = path.read_text()
+
+          permission = 'android.permission.INTERNET'
+
+          if permission not in content:
+              content = content.replace(
+                  '<application',
+                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+                  1
+              )
+              path.write_text(content)
+
+          print("Android Manifest:")
+          print(path.read_text())
+
+          if permission not in path.read_text():
+              raise SystemExit("ERROR: INTERNET permission missing")
+          print("SUCCESS: INTERNET permission verified")
+          PY
+
+      - name: Check Website HTTPS
+        run: |
+          curl -sS -L --max-time 30 \
+            -o /dev/null \
+            -w "Website HTTP Status: %{http_code}\n" \
+            https://saholatbazar.com/wp-json/
+
       - name: Install dependencies
         run: flutter pub get
 
@@ -41,3 +74,4 @@ jobs:
         with:
           name: Saholat-Bazar-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+          
