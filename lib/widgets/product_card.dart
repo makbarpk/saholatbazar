@@ -15,6 +15,27 @@ class ProductCard extends StatelessWidget {
           Text(product.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const SizedBox(height: 5),
           Text('Rs. ${product.price}', style: const TextStyle(color: Color(0xFF6D1735), fontWeight: FontWeight.w800)),
+          if (product.isMarketplaceVendor && product.storeName.isNotEmpty) ...[
+            const SizedBox(height: 5),
+            Row(children: [
+              const Icon(Icons.storefront_outlined, size: 13, color: Colors.black54),
+              const SizedBox(width: 4),
+              Expanded(child: Text('Sold by ${product.storeName}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.black54))),
+            ]),
+            if (product.storeRating != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Row(children: [
+                  const Icon(Icons.star, size: 13, color: Color(0xFFFFB300)),
+                  const SizedBox(width: 3),
+                  Text(product.storeRating!.toStringAsFixed(1), style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700)),
+                  if (product.ratingCount != null && product.ratingCount! > 0)
+                    Text(' (${product.ratingCount})', style: const TextStyle(fontSize: 10, color: Colors.black54)),
+                ]),
+              )
+            else
+              const Padding(padding: EdgeInsets.only(top: 3), child: Text('No rating yet', style: TextStyle(fontSize: 10, color: Colors.black45))),
+          ],
         ])),
       ])),
   );
