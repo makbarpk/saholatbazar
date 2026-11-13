@@ -427,14 +427,18 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   onPressed: (p.type == 'variable' && variationId == 0)
                       ? null
                       : () {
-                          context.read<AppState>().addToCart(
+                          final added = context.read<AppState>().addToCart(
                                 p,
                                 variationId: variationId,
                                 variationLabel: variationLabel,
                                 variationPrice: variationPrice,
                               );
                           ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Added to cart')),
+                            SnackBar(
+                              content: Text(
+                                added ? 'Added to cart' : 'This product is currently out of stock',
+                              ),
+                            ),
                           );
                         },
                   icon: const Icon(Icons.add_shopping_cart),
