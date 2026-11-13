@@ -141,11 +141,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
     setState(() => submitting = true);
     try {
-      final result = await context.read<AppState>().api.preview({
-        'items': basePayload['items'],
-        'total_profit': basePayload['total_profit'],
-        'payment_method': 'cod',
-      });
+      // Keep the estimate request aligned with the order payload so the
+      // website can account for coupons and any checkout fields it needs.
+      final result = await context.read<AppState>().api.preview(basePayload);
       if (mounted) setState(() => preview = result);
     } catch (e) {
       if (mounted) {
