@@ -19,6 +19,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
   String? _error;
   int _page = 1;
   int _totalPages = 1;
+  bool _hasAttemptedInitialLoad = false;
 
   @override
   void initState() {
@@ -112,6 +113,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
       ),
       body: Consumer<AppState>(
         builder: (context, state, _) {
+          if (!state.isLoggedIn) {
+            _hasAttemptedInitialLoad = false;
+            _orders.clear();
+          } else if (!_hasAttemptedInitialLoad) {
+            _hasAttemptedInitialLoad = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && context.read<AppState>().isLoggedIn) {
+                _loadOrders();
+              }
+            });
+          }
+
           if (!state.isLoggedIn) {
             return Center(
               child: Padding(
