@@ -21,6 +21,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   double? variationPrice;
   bool loading = true;
   bool sharing = false;
+  int currentImageIndex = 0;
 
   @override
   void initState() {
@@ -219,18 +220,70 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: AspectRatio(
-                    aspectRatio: 1,
-                    child: Container(
-                      color: Colors.white,
-                      child: p.image.isNotEmpty
-                          ? Image.network(p.image, fit: BoxFit.contain)
-                          : const Icon(Icons.image, size: 80),
-                    ),
-                  ),
-                ),
+                Builder(builder: (context) {
+                  final gallery = _imageUrls();
+                  final images = gallery.isNotEmpty ? gallery : <String>[];
+                  return Column(
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(18),
+                        child: AspectRatio(
+                          aspectRatio: 1,
+                          child: Container(
+                            color: Colors.white,
+                            child: images.isEmpty
+                                ? const Icon(Icons.image, size: 80)
+                                : PageView.builder(
+                                    itemCount: images.length,
+                                    onPageChanged: (index) => setState(
+                                      () => currentImageIndex = index,
+                                    ),
+                                    itemBuilder: (context, index) =>
+                                        Image.network(
+                                      images[index],
+                                      fit: BoxFit.contain,
+                                      errorBuilder: (_, __, ___) =>
+                                          const Icon(
+                                        Icons.image_not_supported_outlined,
+                                        size: 64,
+                                        color: Colors.black26,
+                                      ),
+                                    ),
+                                  ),
+                          ),
+                        ),
+                      ),
+                      if (images.length > 1) ...[
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: List.generate(images.length, (index) {
+                            final selected = index == currentImageIndex;
+                            return AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              margin: const EdgeInsets.symmetric(horizontal: 3),
+                              width: selected ? 18 : 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: selected
+                                    ? brandMaroon
+                                    : brandMaroon.withOpacity(0.22),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                            );
+                          }),
+                        ),
+                        Text(
+                          '${currentImageIndex + 1} / ${images.length}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Colors.black54,
+                          ),
+                        ),
+                      ],
+                    ],
+                  );
+                }),
                 const SizedBox(height: 16),
                 Text(
                   p.name,
