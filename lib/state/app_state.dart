@@ -76,24 +76,30 @@ class AppState extends ChangeNotifier {
     error = null;
     notifyListeners();
 
-    try {
-      final results = await Future.wait([
-        api.products(
-          category: category,
-          search: search,
-        ),
-        api.categories(),
-      ]);
+    String? productError;
+    String? categoryError;
 
-      products = results[0]
+    try {
+      final result = await api.products(
+        category: category,
+        search: search,
+      );
+
+      products = result
           .map(
             (e) => Product.fromJson(
               Map<String, dynamic>.from(e),
             ),
           )
           .toList();
+    } catch (e) {
+      productError = e.toString();
+    }
 
-      categories = results[1]
+    try {
+      final result = await api.categories();
+
+      categories = result
           .map(
             (e) => Category.fromJson(
               Map<String, dynamic>.from(e),
@@ -101,11 +107,19 @@ class AppState extends ChangeNotifier {
           )
           .toList();
     } catch (e) {
-      error = e.toString();
-    } finally {
-      busy = false;
-      notifyListeners();
+      categoryError = e.toString();
     }
+
+    if (productError != null && categoryError != null) {
+      error = 'Products: $productError\nCategories: $categoryError';
+    } else if (productError != null) {
+      error = productError;
+    } else if (categoryError != null) {
+      error = categoryError;
+    }
+
+    busy = false;
+    notifyListeners();
   }
 
   void addToCart(
