@@ -199,12 +199,39 @@ class ApiService {
   }
 
   Future<List<dynamic>> categories() async {
+    // WooCommerce Store API is public and returns the full product_cat tree,
+    // including child categories (parent) and category image data.
+    final storeUri = Uri.parse(
+      'https://saholatbazar.com/wp-json/wc/store/v1/products/categories',
+    ).replace(
+      queryParameters: {
+        'per_page': '100',
+        'hide_empty': 'false',
+      },
+    );
+
+    try {
+      final response = await _client
+          .get(
+            storeUri,
+            headers: const {'Accept': 'application/json'},
+          )
+          .timeout(const Duration(seconds: 30));
+
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is List) return decoded;
+      }
+    } catch (_) {
+      // Fall back to the Saholat Bazar endpoint below.
+    }
+
     final data = await _request(
       'GET',
       '/reseller/categories',
     );
 
-    return (data['categories'] as List?) ?? [];
+    return (data is Map ? data['categories'] as List? : null) ?? [];
   }
 
   Future<Map<String, dynamic>> product(int id) async {
