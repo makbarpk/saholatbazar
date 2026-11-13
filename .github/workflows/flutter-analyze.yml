@@ -1,4 +1,4 @@
-name: Flutter Static Analysis
+name: Flutter Static Analysis and Tests
 
 on:
   push:
@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
 
 jobs:
-  analyze:
-    runs-on: ubuntu-latest
+  analyze-and-test:
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -27,3 +27,6 @@ jobs:
 
       - name: Analyze Dart code
         run: flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings
+
+      - name: Run unit tests
+        run: flutter test --no-pub
