@@ -21,6 +21,11 @@ class AppState extends ChangeNotifier {
   List<Product> products = [];
   List<Category> categories = [];
 
+  bool loadingMoreProducts = false;
+  bool hasMoreProducts = true;
+  int _productsPage = 1;
+  String _activeSearch = '';
+
   Map<String, dynamic>? walletData;
 
   Future<void> restoreSession() async {
@@ -74,6 +79,10 @@ class AppState extends ChangeNotifier {
     int category = 0,
     String search = '',
   }) async {
+    _productsPage = 1;
+    _activeSearch = search;
+    hasMoreProducts = true;
+    loadingMoreProducts = false;
     final requestId = ++_storefrontRequestId;
     busy = true;
     error = null;
@@ -84,6 +93,7 @@ class AppState extends ChangeNotifier {
 
     try {
       final result = await api.products(
+        page: 1,
         category: category,
         search: search,
       );
@@ -92,6 +102,8 @@ class AppState extends ChangeNotifier {
           .map((e) => Product.fromJson(Map<String, dynamic>.from(e)))
           .where((product) => product.id > 0)
           .toList();
+      _productsPage = 1;
+      hasMoreProducts = result.length >= 24;
     } catch (e) {
       productError = e.toString();
       if (requestId == _storefrontRequestId) products = [];
@@ -125,6 +137,42 @@ class AppState extends ChangeNotifier {
 
     busy = false;
     notifyListeners();
+  }
+
+  Future<void> loadMoreProducts({String search = ''}) async {
+    if (busy || loadingMoreProducts || !hasMoreProducts) return;
+    if (search != _activeSearch) return;
+
+    final requestId = _storefrontRequestId;
+    final nextPage = _productsPage + 1;
+    loadingMoreProducts = true;
+    notifyListeners();
+
+    try {
+      final result = await api.products(
+        page: nextPage,
+        search: _activeSearch,
+      );
+
+      if (requestId != _storefrontRequestId) return;
+
+      final existingIds = products.map((product) => product.id).toSet();
+      final newProducts = result
+          .map((item) => Product.fromJson(Map<String, dynamic>.from(item)))
+          .where((product) => product.id > 0 && !existingIds.contains(product.id))
+          .toList();
+
+      products.addAll(newProducts);
+      _productsPage = nextPage;
+      hasMoreProducts = result.length >= 24 && newProducts.isNotEmpty;
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      if (requestId == _storefrontRequestId) {
+        loadingMoreProducts = false;
+        notifyListeners();
+      }
+    }
   }
 
   void addToCart(
