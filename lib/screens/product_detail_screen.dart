@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:cross_file/cross_file.dart';
+import 'package:http/http.dart' as http;
 import '../main.dart';
 import '../models/product.dart';
 import '../state/app_state.dart';
@@ -7,29 +10,334 @@ import '../state/app_state.dart';
 class ProductDetailScreen extends StatefulWidget {
   final Product product;
   const ProductDetailScreen({super.key, required this.product});
-  @override State<ProductDetailScreen> createState() => _ProductDetailScreenState();
+  @override
+  State<ProductDetailScreen> createState() => _ProductDetailScreenState();
 }
+
 class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Map<String, dynamic>? detail;
   int variationId = 0;
   String variationLabel = '';
   double? variationPrice;
   bool loading = true;
-  @override void initState() { super.initState(); load(); }
-  Future<void> load() async { try { final d = await context.read<AppState>().api.product(widget.product.id); if (mounted) setState(() { detail = d; loading = false; }); } catch (_) { if (mounted) setState(() => loading = false); } }
-  @override Widget build(BuildContext context) {
+  bool sharing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final d = await context.read<AppState>().api.product(widget.product.id);
+      if (mounted) {
+        setState(() {
+          detail = d;
+          loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  List<String> _imageUrls() {
+    final urls = <String>[];
+
+    void addUrl(dynamic value) {
+      if (value is String && value.trim().startsWith('http')) {
+        final url = value.trim();
+        if (!urls.contains(url)) urls.add(url);
+      }
+    }
+
+    // Keep the main catalogue image first, then include every gallery image
+    // returned by the product-detail API.
+    addUrl(widget.product.image);
+
+    final data = detail ?? {};
+    for (final key in ['images', 'gallery_images', 'gallery']) {
+      final images = data[key];
+      if (images is List) {
+        for (final image in images) {
+          if (image is String) {
+            addUrl(image);
+          } else if (image is Map) {
+            addUrl(image['src']);
+            addUrl(image['url']);
+            addUrl(image['image']);
+          }
+        }
+      }
+    }
+
+    addUrl(data['image']);
+    return urls;
+  }
+
+  String _plainDescription() {
+    final data = detail ?? {};
+    final raw = (data['description'] ??
+            data['short_description'] ??
+            widget.product.name)
+        .toString();
+    return raw
+        .replaceAll(RegExp(r'<(br|\/p|\/div|\/li)\\s*\\/?\\s*>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]*>'), ' ')
+        .replaceAll('&nbsp;', ' ')
+        .replaceAll('&amp;', '&')
+        .replaceAll('&quot;', '"')
+        .replaceAll('&#039;', "'")
+        .replaceAll(RegExp(r'[ \\t]+'), ' ')
+        .replaceAll(RegExp(r'\\n\\s*\\n+'), '\n')
+        .trim();
+  }
+
+  Future<void> _startWhatsAppShare() async {
+    final priceController = TextEditingController();
+    final enteredPrice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Your selling price'),
+        content: TextField(
+          controller: priceController,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(
+            labelText: 'Enter your price (Rs.)',
+            hintText: 'e.g. 2500',
+            prefixText: 'Rs. ',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = double.tryParse(priceController.text.trim());
+              if (value == null || value <= 0) return;
+              Navigator.pop(dialogContext, priceController.text.trim());
+            },
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    priceController.dispose();
+
+    if (!mounted || enteredPrice == null) return;
+    final parsedPrice = double.tryParse(enteredPrice);
+    if (parsedPrice == null || parsedPrice <= 0) return;
+
+    final imageUrls = _imageUrls();
+    if (imageUrls.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Product pictures are not available.')),
+      );
+      return;
+    }
+
+    setState(() => sharing = true);
+    try {
+      final files = <XFile>[];
+      for (var i = 0; i < imageUrls.length; i++) {
+        final response = await http
+            .get(Uri.parse(imageUrls[i]))
+            .timeout(const Duration(seconds: 30));
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          continue;
+        }
+        final contentType = response.headers['content-type'] ?? 'image/jpeg';
+        if (!contentType.toLowerCase().startsWith('image/')) continue;
+        final extension = contentType.toLowerCase().contains('png')
+            ? 'png'
+            : contentType.toLowerCase().contains('webp')
+                ? 'webp'
+                : contentType.toLowerCase().contains('gif')
+                    ? 'gif'
+                    : 'jpg';
+        files.add(
+          XFile.fromData(
+            response.bodyBytes,
+            name: 'saholat-product-${widget.product.id}-${i + 1}.$extension',
+            mimeType: contentType,
+          ),
+        );
+      }
+
+      if (!mounted) return;
+      if (files.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Product pictures could not be loaded.')),
+        );
+        return;
+      }
+
+      // First share only the product pictures. No website price is attached.
+      await Share.shareXFiles(
+        files,
+        subject: widget.product.name,
+      );
+
+      if (!mounted) return;
+      final sendText = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Pictures shared?'),
+          content: const Text(
+            'Pictures share karne ke baad ab description aur aapki selling price alag message mein bhejein.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Not now'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Send description & price'),
+            ),
+          ],
+        ),
+      );
+
+      if (sendText == true && mounted) {
+        final description = _plainDescription();
+        final message = '${widget.product.name}\n\n'
+            '${description.isEmpty ? '' : '$description\n\n'}'
+            'My Selling Price: Rs. ${enteredPrice}';
+        await Share.share(message, subject: widget.product.name);
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Sharing failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => sharing = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final p = widget.product;
     final variations = (detail?['variations'] as List?) ?? [];
-    return Scaffold(appBar: AppBar(title: const Text('Product details')), body: loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(16), children: [
-      ClipRRect(borderRadius: BorderRadius.circular(18), child: AspectRatio(aspectRatio: 1, child: Container(color: Colors.white, child: p.image.isNotEmpty ? Image.network(p.image, fit: BoxFit.contain) : const Icon(Icons.image, size: 80)))),
-      const SizedBox(height: 16), Text(p.name, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 7), Text('Rs. ${p.price}', style: const TextStyle(fontSize: 22, color: brandMaroon, fontWeight: FontWeight.w900)),
-      const SizedBox(height: 12), Text(detail?['short_description']?.toString() ?? '', style: const TextStyle(height: 1.5)),
-      if (variations.isNotEmpty) ...[
-        const SizedBox(height: 18), const Text('Choose size / colour / variation', style: TextStyle(fontWeight: FontWeight.bold)), const SizedBox(height: 8),
-        ...variations.map((v) { final attrs = (v['attributes'] as Map?)?.entries.map((e) => '${e.key}: ${e.value}').join(' · ') ?? 'Variation'; final id = (v['id'] as num).toInt(); return RadioListTile<int>(value: id, groupValue: variationId, onChanged: (value) => setState(() { variationId = value ?? 0; variationLabel = attrs; variationPrice = double.tryParse(v['price']?.toString() ?? ''); }), title: Text(attrs), subtitle: Text('Rs. ${v['price'] ?? p.price} · ${v['stock_status'] ?? ''}')); }),
-      ],
-      const SizedBox(height: 24), FilledButton.icon(style: FilledButton.styleFrom(backgroundColor: brandMaroon, padding: const EdgeInsets.all(16)), onPressed: (p.type == 'variable' && variationId == 0) ? null : () { context.read<AppState>().addToCart(p, variationId: variationId, variationLabel: variationLabel, variationPrice: variationPrice); ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Added to cart'))); }, icon: const Icon(Icons.add_shopping_cart), label: const Text('ADD TO CART')),
-    ]));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Product details')),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: AspectRatio(
+                    aspectRatio: 1,
+                    child: Container(
+                      color: Colors.white,
+                      child: p.image.isNotEmpty
+                          ? Image.network(p.image, fit: BoxFit.contain)
+                          : const Icon(Icons.image, size: 80),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  p.name,
+                  style: const TextStyle(
+                    fontSize: 21,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 7),
+                Text(
+                  'Rs. ${p.price}',
+                  style: const TextStyle(
+                    fontSize: 22,
+                    color: brandMaroon,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  detail?['short_description']?.toString() ?? '',
+                  style: const TextStyle(height: 1.5),
+                ),
+                if (variations.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Choose size / colour / variation',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  ...variations.map((v) {
+                    final attrs = (v['attributes'] as Map?)
+                            ?.entries
+                            .map((e) => '${e.key}: ${e.value}')
+                            .join(' · ') ??
+                        'Variation';
+                    final id = (v['id'] as num).toInt();
+                    return RadioListTile<int>(
+                      value: id,
+                      groupValue: variationId,
+                      onChanged: (value) => setState(() {
+                        variationId = value ?? 0;
+                        variationLabel = attrs;
+                        variationPrice =
+                            double.tryParse(v['price']?.toString() ?? '');
+                      }),
+                      title: Text(attrs),
+                      subtitle: Text(
+                        'Rs. ${v['price'] ?? p.price} · ${v['stock_status'] ?? ''}',
+                      ),
+                    );
+                  }),
+                ],
+                const SizedBox(height: 18),
+                OutlinedButton.icon(
+                  onPressed: sharing ? null : _startWhatsAppShare,
+                  icon: sharing
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.share),
+                  label: Text(
+                    sharing ? 'PREPARING SHARE...' : 'SHARE PRODUCT ON WHATSAPP',
+                  ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: brandMaroon,
+                    padding: const EdgeInsets.all(16),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: brandMaroon,
+                    padding: const EdgeInsets.all(16),
+                  ),
+                  onPressed: (p.type == 'variable' && variationId == 0)
+                      ? null
+                      : () {
+                          context.read<AppState>().addToCart(
+                                p,
+                                variationId: variationId,
+                                variationLabel: variationLabel,
+                                variationPrice: variationPrice,
+                              );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Added to cart')),
+                          );
+                        },
+                  icon: const Icon(Icons.add_shopping_cart),
+                  label: const Text('ADD TO CART'),
+                ),
+              ],
+            ),
+    );
   }
 }
