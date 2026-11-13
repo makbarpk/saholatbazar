@@ -270,11 +270,12 @@ class ApiService {
         final minorUnit =
             (prices['currency_minor_unit'] as num?)?.toInt() ?? 2;
         var divisor = 1;
-        for (var i = 0; i < minorUnit.clamp(0, 6); i++) {
+        final safeMinorUnit = minorUnit.clamp(0, 6).toInt();
+        for (var i = 0; i < safeMinorUnit; i++) {
           divisor *= 10;
         }
-        final formattedPrice = (rawPrice / divisor)
-            .toStringAsFixed(minorUnit.clamp(0, 6));
+        final formattedPrice =
+            (rawPrice / divisor).toStringAsFixed(safeMinorUnit);
 
         String imageUrl = '';
         if (images.isNotEmpty && images.first is Map) {
