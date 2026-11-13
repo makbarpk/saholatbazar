@@ -23,11 +23,39 @@ class Product {
 class Category {
   final int id;
   final String name;
+  final String slug;
+  final int parent;
+  final int count;
   final String image;
-  const Category({required this.id, required this.name, required this.image});
-  factory Category.fromJson(Map<String, dynamic> json) => Category(
-    id: (json['id'] as num?)?.toInt() ?? 0,
-    name: json['name']?.toString() ?? '',
-    image: json['image']?.toString() ?? '',
-  );
+
+  const Category({
+    required this.id,
+    required this.name,
+    required this.slug,
+    required this.parent,
+    required this.count,
+    required this.image,
+  });
+
+  factory Category.fromJson(Map<String, dynamic> json) {
+    final rawImage = json['image'];
+    String imageUrl = '';
+
+    if (rawImage is Map) {
+      imageUrl = rawImage['thumbnail']?.toString() ??
+          rawImage['src']?.toString() ??
+          '';
+    } else if (rawImage != null) {
+      imageUrl = rawImage.toString();
+    }
+
+    return Category(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      name: json['name']?.toString() ?? '',
+      slug: json['slug']?.toString() ?? '',
+      parent: (json['parent'] as num?)?.toInt() ?? 0,
+      count: (json['count'] as num?)?.toInt() ?? 0,
+      image: imageUrl,
+    );
+  }
 }
