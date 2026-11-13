@@ -6,6 +6,7 @@ import '../models/product.dart';
 import '../state/app_state.dart';
 import '../widgets/product_card.dart';
 import 'product_detail_screen.dart';
+import 'category_products_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -16,8 +17,6 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final search = TextEditingController();
-  int selectedCategory = 0;
-
   @override
   void dispose() {
     search.dispose();
@@ -42,10 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
       body: Consumer<AppState>(
         builder: (context, state, _) {
           return RefreshIndicator(
-            onRefresh: () => state.loadStorefront(
-              category: selectedCategory,
-              search: search.text,
-            ),
+            onRefresh: () => state.loadStorefront(search: search.text),
             child: CustomScrollView(
               slivers: [
                 SliverToBoxAdapter(
@@ -99,19 +95,13 @@ class _HomeScreenState extends State<HomeScreen> {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     child: TextField(
                       controller: search,
-                      onSubmitted: (_) => state.loadStorefront(
-                        category: selectedCategory,
-                        search: search.text,
-                      ),
+                      onSubmitted: (_) => state.loadStorefront(search: search.text),
                       decoration: InputDecoration(
                         hintText: 'Search products',
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: IconButton(
                           icon: const Icon(Icons.arrow_forward),
-                          onPressed: () => state.loadStorefront(
-                            category: selectedCategory,
-                            search: search.text,
-                          ),
+                          onPressed: () => state.loadStorefront(search: search.text),
                         ),
                       ),
                     ),
@@ -119,43 +109,82 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
 
                 SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 74,
-                    child: ListView(
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
+                    child: Row(
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 4),
-                          child: ChoiceChip(
-                            label: const Text('All'),
-                            selected: selectedCategory == 0,
-                            onSelected: (_) {
-                              setState(() => selectedCategory = 0);
-                              state.loadStorefront();
-                            },
-                          ),
-                        ),
-                        ...state.categories.map(
-                          (c) => Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            child: ChoiceChip(
-                              label: Text(c.name),
-                              selected: selectedCategory == c.id,
-                              onSelected: (_) {
-                                setState(() => selectedCategory = c.id);
-                                state.loadStorefront(
-                                  category: c.id,
-                                  search: search.text,
-                                );
-                              },
-                            ),
-                          ),
+                        const Text('Shop by category', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                        const Spacer(),
+                        TextButton(
+                          onPressed: () => state.loadStorefront(search: search.text),
+                          child: const Text('All products'),
                         ),
                       ],
                     ),
                   ),
                 ),
+                if (state.categories.isNotEmpty)
+                  SliverPadding(
+                    padding: const EdgeInsets.symmetric(horizontal: 14),
+                    sliver: SliverGrid(
+                      delegate: SliverChildBuilderDelegate(
+                        (context, index) {
+                          final category = state.categories[index];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => CategoryProductsScreen(category: category),
+                              ),
+                            ),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: Theme.of(context).cardColor,
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: Colors.black12),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Expanded(
+                                    child: ClipRRect(
+                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
+                                      child: category.image.isNotEmpty
+                                          ? Image.network(
+                                              category.image,
+                                              fit: BoxFit.cover,
+                                              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined, size: 34)),
+                                            )
+                                          : const Center(child: Icon(Icons.category_outlined, size: 34)),
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: const EdgeInsets.all(9),
+                                    child: Text(category.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                        childCount: state.categories.length,
+                      ),
+                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 9,
+                        mainAxisSpacing: 9,
+                        childAspectRatio: .9,
+                      ),
+                    ),
+                  )
+                else if (!state.busy)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Text('Categories could not be loaded. Pull down to refresh.', style: TextStyle(color: Colors.black54)),
+                    ),
+                  ),
 
                 SliverToBoxAdapter(
                   child: Padding(
