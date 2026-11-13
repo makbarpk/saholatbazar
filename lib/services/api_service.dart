@@ -133,6 +133,26 @@ class ApiService {
     return data;
   }
 
+  Future<Map<String, dynamic>> registerReseller({
+    required String name,
+    required String email,
+    required String phone,
+    required String password,
+  }) async {
+    final data = await _request(
+      'POST',
+      '/reseller/register',
+      auth: false,
+      body: {
+        'name': name.trim(),
+        'email': email.trim(),
+        'phone': phone.trim(),
+        'password': password,
+      },
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<Map<String, dynamic>> login(
     String email,
     String password,
