@@ -173,6 +173,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> placeOrder() async {
+    if (submitting) return;
+    if (context.read<AppState>().cart.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Your cart is empty. Add products before placing an order.')),
+      );
+      return;
+    }
     if (name.text.trim().isEmpty || phone.text.trim().isEmpty ||
         (!isPickup && (address.text.trim().isEmpty || city.text.trim().isEmpty))) {
       ScaffoldMessenger.of(context).showSnackBar(
