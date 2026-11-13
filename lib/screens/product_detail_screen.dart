@@ -189,17 +189,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
           '${description.isEmpty ? '' : '$description\n\n'}'
           'My Selling Price: Rs. $enteredPrice';
 
-      // First share all product photos without any caption.
+      // Send all product photos and the reseller's description/price
+      // together in one native share action. The user selects a WhatsApp
+      // contact or group only once.
       await Share.shareXFiles(
         files,
-        subject: widget.product.name,
-      );
-
-      // Then open a separate text share so description and selling price
-      // can be sent as a new WhatsApp message.
-      if (!mounted) return;
-      await Share.share(
-        message,
+        text: message,
         subject: widget.product.name,
       );
     } catch (e) {
