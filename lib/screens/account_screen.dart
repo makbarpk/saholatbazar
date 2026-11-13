@@ -4,6 +4,23 @@ import '../state/app_state.dart';
 import 'login_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+Future<void> _refreshAccount(BuildContext context) async {
+  try {
+    await context.read<AppState>().refreshAccount();
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Account and wallet updated from website.')),
+      );
+    }
+  } catch (e) {
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not refresh account: $e')),
+      );
+    }
+  }
+}
+
 Future<void> _contactSupport(BuildContext context) async {
   final uri = Uri.https('wa.me', '/923032277707', {
     'text': 'Assalam-o-Alaikum, I need help with Saholat Bazar Reseller App.',
@@ -20,7 +37,25 @@ class AccountScreen extends StatelessWidget {
   const AccountScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('My Account')),
+    appBar: AppBar(
+      title: const Text('My Account'),
+      actions: [
+        if (context.watch<AppState>().isLoggedIn)
+          IconButton(
+            tooltip: 'Refresh account from website',
+            onPressed: context.watch<AppState>().syncingAccount
+                ? null
+                : () => _refreshAccount(context),
+            icon: context.watch<AppState>().syncingAccount
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
+          ),
+      ],
+    ),
     body: Consumer<AppState>(builder: (context, state, _) {
       if (!state.isLoggedIn) {
         return Center(child: Padding(
@@ -56,6 +91,12 @@ class AccountScreen extends StatelessWidget {
         Center(child: Text(email, style: const TextStyle(color: Colors.black54))),
         const SizedBox(height: 24),
         const ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Reseller workspace'), subtitle: Text('Your existing website account permissions apply.')),
+        if (state.accountSyncError != null)
+          ListTile(
+            leading: const Icon(Icons.sync_problem, color: Colors.orange),
+            title: const Text('Website sync needs attention'),
+            subtitle: Text(state.accountSyncError!),
+          ),
         ListTile(
           leading: const Icon(Icons.support_agent, color: Color(0xFF6D1735)),
           title: const Text('Contact Saholat Bazar Support'),
