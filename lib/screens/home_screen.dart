@@ -145,57 +145,36 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
                 if (topCategories.isNotEmpty)
-                  SliverPadding(
-                    padding: const EdgeInsets.symmetric(horizontal: 14),
-                    sliver: SliverGrid(
-                      delegate: SliverChildBuilderDelegate(
-                        (context, index) {
-                          final category = topCategories[index];
-                          return InkWell(
-                            borderRadius: BorderRadius.circular(14),
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => CategoryProductsScreen(category: category),
-                              ),
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: DropdownButtonFormField<Category>(
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Select a category',
+                          prefixIcon: Icon(Icons.category_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                        hint: const Text('Browse product categories'),
+                        items: topCategories.map((category) {
+                          return DropdownMenuItem<Category>(
+                            value: category,
+                            child: Text(
+                              category.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: Theme.of(context).cardColor,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: Colors.black12),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Expanded(
-                                    child: ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(top: Radius.circular(14)),
-                                      child: category.image.isNotEmpty
-                                          ? Image.network(
-                                              category.image,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) => const Center(child: Icon(Icons.category_outlined, size: 34)),
-                                            )
-                                          : const Center(child: Icon(Icons.category_outlined, size: 34)),
-                                    ),
-                                  ),
-                                  Padding(
-                                    padding: const EdgeInsets.all(9),
-                                    child: Text(category.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12)),
-                                  ),
-                                ],
-                              ),
+                          );
+                        }).toList(),
+                        onChanged: (category) {
+                          if (category == null) return;
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) => CategoryProductsScreen(category: category),
                             ),
                           );
                         },
-                        childCount: topCategories.length,
-                      ),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        crossAxisSpacing: 9,
-                        mainAxisSpacing: 9,
-                        childAspectRatio: .9,
                       ),
                     ),
                   )
