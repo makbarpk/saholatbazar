@@ -90,9 +90,16 @@ class AppState extends ChangeNotifier {
           accountSyncError = e.toString();
         }
       }
-    } catch (_) {
+    } catch (e) {
       if (sessionVersion == _sessionVersion) {
-        await api.clearToken();
+        // Only discard a saved token when the website explicitly rejects it.
+        // Temporary network/server failures must not destroy a valid session.
+        if (e is ApiException && e.statusCode == 401) {
+          await api.clearToken();
+        } else {
+          accountSyncError = e.toString();
+        }
+        // Keep private account data hidden until /me verifies the session.
         isLoggedIn = false;
         user = null;
         walletData = null;
