@@ -389,6 +389,21 @@ class ApiService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> walletTransactions({
+    int page = 1,
+    int perPage = 20,
+  }) async {
+    final data = await _request(
+      'GET',
+      '/wallet/transactions',
+      query: {
+        'page': '$page',
+        'per_page': '$perPage',
+      },
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<Map<String, dynamic>> checkoutSettings() async {
     final data = await _request(
       'GET',
