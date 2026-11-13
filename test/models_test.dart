@@ -73,7 +73,7 @@ void main() {
     });
 
     test('clamps restored quantity to a safe range', () {
-      final product = const Product(
+      const product = Product(
         id: 9,
         name: 'Item',
         type: 'simple',
