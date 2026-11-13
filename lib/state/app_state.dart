@@ -1,5 +1,8 @@
 
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' hide Category;
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import '../models/cart_item.dart';
 import '../models/product.dart';
@@ -17,6 +20,34 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic>? user;
 
   final List<CartItem> cart = [];
+  static const String _cartStorageKey = 'sb_reseller_cart_v1';
+  final FlutterSecureStorage _cartStorage = const FlutterSecureStorage();
+
+  Future<void> _restoreCart() async {
+    try {
+      final saved = await _cartStorage.read(key: _cartStorageKey);
+      if (saved == null || saved.isEmpty) return;
+      final decoded = jsonDecode(saved);
+      if (decoded is! List) return;
+      cart
+        ..clear()
+        ..addAll(decoded.whereType<Map>().map((item) => CartItem.fromJson(Map<String, dynamic>.from(item))).where((item) => item.product.id > 0));
+    } catch (_) {
+      // Ignore corrupt/old cart data; the storefront remains usable.
+      cart.clear();
+    }
+  }
+
+  Future<void> _persistCart() async {
+    try {
+      await _cartStorage.write(
+        key: _cartStorageKey,
+        value: jsonEncode(cart.map((item) => item.toJson()).toList()),
+      );
+    } catch (_) {
+      // Cart actions should remain available if local storage is unavailable.
+    }
+  }
 
   List<Product> products = [];
   List<Category> categories = [];
@@ -32,6 +63,7 @@ class AppState extends ChangeNotifier {
   String? accountSyncError;
 
   Future<void> restoreSession() async {
+    await _restoreCart();
     final saved = await api.token;
 
     if (saved == null || saved.isEmpty) return;
@@ -237,12 +269,14 @@ class AppState extends ChangeNotifier {
     }
 
     notifyListeners();
+    _persistCart();
     return true;
   }
 
   void clearCart() {
     cart.clear();
     notifyListeners();
+    _persistCart();
   }
 
   bool changeQuantity(CartItem item, int delta) {
@@ -259,6 +293,7 @@ class AppState extends ChangeNotifier {
     }
 
     notifyListeners();
+    _persistCart();
     return true;
   }
 
@@ -308,6 +343,7 @@ class AppState extends ChangeNotifier {
     accountSyncError = null;
 
     cart.clear();
+    await _persistCart();
 
     notifyListeners();
   }
