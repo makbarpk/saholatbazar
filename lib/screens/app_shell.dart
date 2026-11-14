@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../state/app_state.dart';
-import '../widgets/brand_logo.dart';
 import 'home_screen.dart';
 import 'cart_screen.dart';
 import 'wallet_screen.dart';
@@ -17,6 +16,10 @@ class _AppShellState extends State<AppShell> {
   late final List<Widget> pages;
   @override void initState() {
     super.initState();
+    pages = [
+      HomeScreen(onNavigate: (target) => setState(() => index = target)),
+      const OrdersScreen(), const CartScreen(), const WalletScreen(), const AccountScreen(),
+    ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final state = context.read<AppState>();
       if (state.products.isEmpty) state.loadStorefront();
