@@ -1,7 +1,7 @@
 name: saholat_bazar_reseller
 description: Saholat Bazar reseller mobile application
 publish_to: 'none'
-version: 0.1.11+15
+version: 0.1.12+16
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
@@ -17,7 +17,6 @@ dependencies:
   cross_file: ^0.3.4+2
   image_picker: ^1.1.2
   url_launcher: ^6.3.2
-  webview_flutter: ^4.10.0
 
 dev_dependencies:
   flutter_test:
