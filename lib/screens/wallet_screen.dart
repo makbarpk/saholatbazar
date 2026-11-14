@@ -98,7 +98,8 @@ class _WalletScreenState extends State<WalletScreen> {
           transactions = rows;
         }
         page = requestedPage;
-        totalPages = (result['total_pages'] as num?)?.toInt() ?? requestedPage;
+        totalPages = (result['total_pages'] as num?)?.toInt() ??
+            (rows.length >= 20 ? requestedPage + 1 : requestedPage);
         error = null;
       });
     } catch (e) {
