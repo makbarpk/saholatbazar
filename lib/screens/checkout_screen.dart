@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:provider/provider.dart';
 
 import '../main.dart';
@@ -30,6 +32,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String payment = 'cod';
   String bankOption = 'delivery';
   String? checkoutAttemptKey;
+  static const String _checkoutAttemptStorageKey = 'sb_reseller_checkout_attempt_v1';
+  final FlutterSecureStorage _checkoutStorage = const FlutterSecureStorage();
 
   Map<String, dynamic>? preview;
   Map<String, dynamic>? checkoutSettings;
@@ -82,7 +86,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         return;
       }
     }
-    if (mounted) await loadSettings();
+    if (mounted) {
+      await loadSettings();
+      await _restoreCheckoutAttempt();
+    }
   }
 
   @override
@@ -117,6 +124,63 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       settingsError = e.toString();
     }
     if (mounted) setState(() => loadingSettings = false);
+  }
+
+  Future<void> _restoreCheckoutAttempt() async {
+    try {
+      final raw = await _checkoutStorage.read(key: _checkoutAttemptStorageKey);
+      if (raw == null || raw.isEmpty || !mounted) return;
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      final saved = Map<String, dynamic>.from(decoded);
+      final payload = saved['payload'];
+      final key = saved['key']?.toString() ?? '';
+      if (payload is! Map || key.isEmpty) return;
+
+      final draft = Map<String, dynamic>.from(payload);
+      name.text = draft['customer_name']?.toString() ?? '';
+      phone.text = draft['customer_phone']?.toString() ?? '';
+      email.text = draft['customer_email']?.toString() ?? '';
+      address.text = draft['address_1']?.toString() ?? '';
+      city.text = draft['city']?.toString() ?? '';
+      note.text = draft['order_note']?.toString() ?? '';
+      profit.text = draft['total_profit']?.toString() ?? '0';
+      final coupons = draft['coupons'];
+      coupon.text = coupons is List && coupons.isNotEmpty ? coupons.first.toString() : '';
+      payment = draft['payment_method']?.toString() ?? 'cod';
+      bankOption = draft['bank_option']?.toString() ?? 'delivery';
+      saveCustomer = draft['save_customer'] == true;
+
+      if (jsonEncode(basePayload) == jsonEncode(draft)) {
+        checkoutAttemptKey = key;
+        if (mounted) setState(() {});
+      } else {
+        await _clearCheckoutAttempt();
+      }
+    } catch (_) {
+      await _clearCheckoutAttempt();
+    }
+  }
+
+  Future<void> _persistCheckoutAttempt() async {
+    final key = checkoutAttemptKey;
+    if (key == null) return;
+    try {
+      await _checkoutStorage.write(
+        key: _checkoutAttemptStorageKey,
+        value: jsonEncode({'key': key, 'payload': basePayload}),
+      );
+    } catch (_) {
+      // The order flow remains available if secure storage is unavailable.
+    }
+  }
+
+  Future<void> _clearCheckoutAttempt() async {
+    try {
+      await _checkoutStorage.delete(key: _checkoutAttemptStorageKey);
+    } catch (_) {
+      // Ignore local cleanup failures; the server remains authoritative.
+    }
   }
 
   Map<String, dynamic> get basePayload => {
@@ -158,6 +222,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   void _selectPayment(String value) {
     checkoutAttemptKey = null;
+    _clearCheckoutAttempt();
     setState(() {
       payment = value;
       bankOption = 'delivery';
@@ -229,6 +294,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     setState(() => submitting = true);
     checkoutAttemptKey ??= _newIdempotencyKey();
+    await _persistCheckoutAttempt();
     try {
       final result = await context.read<AppState>().api.createOrder({
         ...basePayload,
@@ -237,6 +303,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       final order = Map<String, dynamic>.from(result['order'] ?? {});
       if (!mounted) return;
       context.read<AppState>().clearCart();
+      checkoutAttemptKey = null;
+      await _clearCheckoutAttempt();
 
       final needsReview = result['success'] == false && result['order_created'] == true;
       final detail = 'Order #${order['number'] ?? order['id'] ?? ''}\n'
