@@ -173,18 +173,27 @@ jobs:
         if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
         run: flutter build apk --debug
 
-      - name: Build signed APK
+      - name: Build optimized release packages
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         run: |
-          cd android
-          ./gradlew assembleRelease -x lintVitalAnalyzeRelease
+          flutter build appbundle --release
+          flutter build apk --release --split-per-abi
+          echo "### Release package sizes" >> "$GITHUB_STEP_SUMMARY"
+          find build/app/outputs -type f \\( -name '*.aab' -o -name '*.apk' \\) -printf '%f: %k KB\\n' | sort >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload signed APK
+      - name: Upload Play Store bundle
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Saholat-Bazar-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
+          name: Saholat-Bazar-PLAY-STORE-AAB
+          path: build/app/outputs/bundle/release/app-release.aab
+
+      - name: Upload optimized ABI APKs
+        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saholat-Bazar-OPTIMIZED-APK
+          path: build/app/outputs/flutter-apk/*-release.apk
 
       - name: Upload test APK (debug)
         if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
