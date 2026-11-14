@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../main.dart';
 import '../state/app_state.dart';
+import '../widgets/brand_logo.dart';
 import 'home_screen.dart';
 import 'cart_screen.dart';
 import 'wallet_screen.dart';
@@ -9,23 +11,102 @@ import 'orders_screen.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
-  @override State<AppShell> createState() => _AppShellState();
+  @override
+  State<AppShell> createState() => _AppShellState();
 }
+
 class _AppShellState extends State<AppShell> {
+  final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
   int index = 0;
   late final List<Widget> pages;
-  @override void initState() {
+
+  @override
+  void initState() {
     super.initState();
     pages = [
-      HomeScreen(onNavigate: (target) => setState(() => index = target)),
-      const OrdersScreen(), const CartScreen(), const WalletScreen(), const AccountScreen(),
+      HomeScreen(
+        onNavigate: (target) => setState(() => index = target),
+        onOpenMenu: () => scaffoldKey.currentState?.openDrawer(),
+      ),
+      const OrdersScreen(),
+      const CartScreen(),
+      const WalletScreen(),
+      const AccountScreen(),
     ];
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final state = context.read<AppState>();
       if (state.products.isEmpty) state.loadStorefront();
     });
   }
-  @override Widget build(BuildContext context) => Scaffold(
+
+  void _go(int target) {
+    Navigator.of(context).pop();
+    setState(() => index = target);
+  }
+
+  Widget _drawerItem(IconData icon, String label, int target) {
+    final selected = index == target;
+    return ListTile(
+      leading: Icon(icon, color: selected ? brandMaroon : Colors.black54),
+      title: Text(label, style: TextStyle(
+        color: selected ? brandMaroon : Colors.black87,
+        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+      )),
+      selected: selected,
+      selectedTileColor: const Color(0xFFF8EFF3),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      onTap: () => _go(target),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    key: scaffoldKey,
+    drawer: Drawer(
+      backgroundColor: const Color(0xFFFFFCFD),
+      child: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.fromLTRB(20, 26, 20, 24),
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(colors: [brandMaroon, Color(0xFF9C4264)]),
+                borderRadius: BorderRadius.vertical(bottom: Radius.circular(22)),
+              ),
+              child: const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  BrandLogo(size: 62),
+                  SizedBox(height: 14),
+                  Text('SAHOLAT BAZAR', style: TextStyle(color: Colors.white, fontSize: 19, fontWeight: FontWeight.w900, letterSpacing: .8)),
+                  SizedBox(height: 4),
+                  Text('Your reseller workspace', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Column(children: [
+                _drawerItem(Icons.storefront_outlined, 'Shop', 0),
+                _drawerItem(Icons.receipt_long_outlined, 'My Orders', 1),
+                _drawerItem(Icons.shopping_cart_outlined, 'My Cart', 2),
+                _drawerItem(Icons.account_balance_wallet_outlined, 'My Wallet', 3),
+                _drawerItem(Icons.person_outline, 'My Account', 4),
+              ]),
+            ),
+            const Spacer(),
+            const Divider(height: 1),
+            const Padding(
+              padding: EdgeInsets.all(18),
+              child: Text('Saholat Bazar • Shop, Resell, Earn', textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.black45, fontSize: 11)),
+            ),
+          ],
+        ),
+      ),
+    ),
     body: SafeArea(bottom: false, child: IndexedStack(index: index, children: pages)),
     bottomNavigationBar: SafeArea(
       top: false,
