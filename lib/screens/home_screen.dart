@@ -5,6 +5,7 @@ import '../main.dart';
 import '../models/product.dart';
 import '../state/app_state.dart';
 import '../widgets/product_card.dart';
+import '../widgets/brand_logo.dart';
 import 'product_detail_screen.dart';
 import 'category_products_screen.dart';
 
@@ -43,10 +44,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text(
-          'Saholat Bazar',
-          style: TextStyle(fontWeight: FontWeight.w900),
-        ),
+        title: const BrandLogo(size: 38, showName: true),
         actions: [
           IconButton(
             onPressed: () => context.read<AppState>().loadStorefront(),
