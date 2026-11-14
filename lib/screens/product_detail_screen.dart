@@ -43,62 +43,79 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     }
   }
 
+  void _collectImageUrls(dynamic value, List<String> urls, Set<String> seen) {
+    if (value is List) {
+      for (final item in value) {
+        _collectImageUrls(item, urls, seen);
+      }
+      return;
+    }
+    if (value is Map) {
+      // WooCommerce Store API image objects normally expose src. Mobile API
+      // and variation payloads may use any of these aliases or nested maps.
+      for (final key in [
+        'src', 'url', 'image_url', 'image_src', 'thumbnail',
+        'full', 'large', 'image', 'images', 'gallery',
+        'gallery_images', 'variation_images',
+      ]) {
+        if (value.containsKey(key)) {
+          _collectImageUrls(value[key], urls, seen);
+        }
+      }
+      return;
+    }
+    if (value is! String || !value.trim().startsWith('http')) return;
+    final url = value.trim();
+    final parsed = Uri.tryParse(url);
+    final key = parsed == null
+        ? url
+        : parsed.replace(query: '', fragment: '').toString();
+    if (seen.add(key)) urls.add(url);
+  }
+
   List<String> _imageUrls() {
     final urls = <String>[];
     final seen = <String>{};
 
-    void addUrl(dynamic value) {
-      if (value is Map) {
-        addUrl(value['src']);
-        addUrl(value['url']);
-        addUrl(value['image']);
-        return;
-      }
-      if (value is! String || !value.trim().startsWith('http')) return;
+    // Always keep the product cover first, followed by every gallery and
+    // colour/variation image returned by the product detail API.
+    _collectImageUrls(widget.product.image, urls, seen);
+    _collectImageUrls(detail, urls, seen);
+    return urls;
+  }
 
-      final url = value.trim();
-      // Avoid repeated gallery entries even when the CDN adds tracking/query
-      // parameters or serves the same source URL with a different query.
+  Future<List<String>> _shareGalleryUrls() async {
+    final urls = _imageUrls();
+    final seen = <String>{};
+    for (final url in urls) {
       final parsed = Uri.tryParse(url);
-      final key = parsed == null
+      seen.add(parsed == null
           ? url
-          : parsed.replace(query: '', fragment: '').toString();
-      if (seen.add(key)) urls.add(url);
+          : parsed.replace(query: '', fragment: '').toString());
     }
 
-    addUrl(widget.product.image);
-
-    final data = detail ?? {};
-    for (final key in [
-      'images',
-      'gallery_images',
-      'gallery',
-      'variation_images',
-    ]) {
-      final images = data[key];
-      if (images is List) {
-        for (final image in images) {
-          addUrl(image);
-        }
-      } else {
-        addUrl(images);
-      }
-    }
-
-    addUrl(data['image']);
-
-    // Variable products can expose their colour-specific photos on each
-    // variation instead of in the main gallery.
-    final variations = data['variations'];
-    if (variations is List) {
-      for (final variation in variations) {
-        if (variation is Map) {
-          addUrl(variation['image']);
-          addUrl(variation['images']);
+    // The public WooCommerce Store API is the authoritative source for the
+    // complete product gallery. Merge it with the authenticated mobile API
+    // response so missing gallery fields in older mobile API responses do
+    // not cause the cover image to be repeated.
+    try {
+      final uri = Uri.parse(
+        'https://saholatbazar.com/wp-json/wc/store/v1/products/${widget.product.id}',
+      );
+      final response = await http.get(
+        uri,
+        headers: const {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 25));
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        final decoded = jsonDecode(response.body);
+        if (decoded is Map) {
+          _collectImageUrls(decoded['images'], urls, seen);
+          _collectImageUrls(decoded['image'], urls, seen);
         }
       }
+    } catch (_) {
+      // Keep the gallery images already supplied by the reseller API.
     }
-
     return urls;
   }
 
@@ -157,18 +174,92 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         .trim();
   }
 
-  Future<void> _startWhatsAppShare() async {
+  Future<void> _shareProductPictures() async {
+    if (sharing) return;
+    setState(() => sharing = true);
+    try {
+      final imageUrls = await _shareGalleryUrls();
+      if (imageUrls.isEmpty) {
+        throw Exception('Product gallery is empty.');
+      }
+
+      final files = <XFile>[];
+      final downloadedImages = <List<int>>[];
+      final usedFileNames = <String>{};
+      for (var i = 0; i < imageUrls.length; i++) {
+        try {
+          final response = await http
+              .get(Uri.parse(imageUrls[i]))
+              .timeout(const Duration(seconds: 30));
+          if (response.statusCode < 200 || response.statusCode >= 300) {
+            continue;
+          }
+          final contentType =
+              response.headers['content-type'] ?? 'image/jpeg';
+          if (!contentType.toLowerCase().startsWith('image/')) continue;
+          final bytes = response.bodyBytes;
+          if (bytes.isEmpty ||
+              downloadedImages.any((existing) =>
+                  _sameImageBytes(existing, bytes))) {
+            continue;
+          }
+          downloadedImages.add(bytes);
+
+          final extension = contentType.toLowerCase().contains('png')
+              ? 'png'
+              : contentType.toLowerCase().contains('webp')
+                  ? 'webp'
+                  : contentType.toLowerCase().contains('gif')
+                      ? 'gif'
+                      : 'jpg';
+          final fileName = _shareImageFileName(
+            imageUrls[i],
+            'saholat-product-${widget.product.id}-${i + 1}.$extension',
+            usedFileNames,
+          );
+          files.add(XFile.fromData(
+            bytes,
+            name: fileName,
+            mimeType: contentType,
+          ));
+        } catch (_) {
+          // Skip one failed image but continue loading the rest of the gallery.
+        }
+      }
+
+      if (!mounted) return;
+      if (files.isEmpty) {
+        throw Exception('Product pictures could not be downloaded.');
+      }
+
+      // One image-only share action: no description, price or caption.
+      await Share.shareXFiles(
+        files,
+        subject: widget.product.name,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Picture sharing failed: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => sharing = false);
+    }
+  }
+
+  Future<void> _shareProductDescription() async {
     final priceController = TextEditingController();
     final enteredPrice = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Your selling price'),
+        title: const Text('Your updated selling price'),
         content: TextField(
           controller: priceController,
           autofocus: true,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(
-            labelText: 'Enter your price (Rs.)',
+            labelText: 'Enter your updated price (Rs.)',
             hintText: 'e.g. 2500',
             prefixText: 'Rs. ',
           ),
@@ -184,117 +275,27 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               if (value == null || value <= 0) return;
               Navigator.pop(dialogContext, priceController.text.trim());
             },
-            child: const Text('Share'),
+            child: const Text('Share Description'),
           ),
         ],
       ),
     );
     priceController.dispose();
-
     if (!mounted || enteredPrice == null) return;
-    final parsedPrice = double.tryParse(enteredPrice);
-    if (parsedPrice == null || parsedPrice <= 0) return;
 
-    final imageUrls = _imageUrls();
-    if (imageUrls.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Product pictures are not available.')),
-      );
-      return;
-    }
+    final description = _plainDescription();
+    final message = '${widget.product.name}\n\n'
+        '${description.isEmpty ? '' : '$description\n\n'}'
+        'My Selling Price: Rs. $enteredPrice';
 
-    setState(() => sharing = true);
     try {
-      final files = <XFile>[];
-      final downloadedImages = <List<int>>[];
-      final usedFileNames = <String>{};
-      for (var i = 0; i < imageUrls.length; i++) {
-        try {
-          final response = await http
-              .get(Uri.parse(imageUrls[i]))
-              .timeout(const Duration(seconds: 30));
-          if (response.statusCode < 200 || response.statusCode >= 300) {
-            continue;
-          }
-
-          final contentType =
-              response.headers['content-type'] ?? 'image/jpeg';
-          if (!contentType.toLowerCase().startsWith('image/')) continue;
-
-          final bytes = response.bodyBytes;
-          // Some WooCommerce galleries repeat the same colour photo under
-          // different resized URLs. Compare the downloaded content, not only
-          // the URL, so each distinct picture is attached once.
-          if (downloadedImages.any((existing) =>
-              _sameImageBytes(existing, bytes))) {
-            continue;
-          }
-          downloadedImages.add(bytes);
-
-          final extension = contentType.toLowerCase().contains('png')
-              ? 'png'
-              : contentType.toLowerCase().contains('webp')
-                  ? 'webp'
-                  : contentType.toLowerCase().contains('gif')
-                      ? 'gif'
-                      : contentType.toLowerCase().contains('jpeg')
-                          ? 'jpg'
-                          : 'jpg';
-
-          final fileName = _shareImageFileName(
-            imageUrls[i],
-            'saholat-product-${widget.product.id}-${i + 1}.$extension',
-            usedFileNames,
-          );
-
-          files.add(
-            XFile.fromData(
-              bytes,
-              name: fileName,
-              mimeType: contentType,
-            ),
-          );
-        } catch (_) {
-          // Skip an unavailable gallery image; continue with the others.
-        }
-      }
-
-      if (!mounted) return;
-      if (files.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Product pictures could not be loaded.')),
-        );
-        return;
-      }
-
-      final description = _plainDescription();
-      final message = '${widget.product.name}\n\n'
-          '${description.isEmpty ? '' : '$description\n\n'}'
-          'My Selling Price: Rs. $enteredPrice';
-
-      // Share the product details as a text-only message first.
-      // Do not attach text/captions to the image share action.
-      await Share.share(
-        message,
-        subject: widget.product.name,
-      );
-
-      if (!mounted) return;
-
-      // Open a second, separate share action containing only the original
-      // product images. WhatsApp receives no description or price captions.
-      await Share.shareXFiles(
-        files,
-        subject: widget.product.name,
-      );
+      await Share.share(message, subject: widget.product.name);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Sharing failed: $e')),
+          SnackBar(content: Text('Description sharing failed: $e')),
         );
       }
-    } finally {
-      if (mounted) setState(() => sharing = false);
     }
   }
 
@@ -495,17 +496,27 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                 ],
                 const SizedBox(height: 18),
                 OutlinedButton.icon(
-                  onPressed: sharing ? null : _startWhatsAppShare,
+                  onPressed: sharing ? null : _shareProductPictures,
                   icon: sharing
                       ? const SizedBox(
                           width: 18,
                           height: 18,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.share),
+                      : const Icon(Icons.photo_library_outlined),
                   label: Text(
-                    sharing ? 'PREPARING SHARE...' : 'SHARE PRODUCT ON WHATSAPP',
+                    sharing ? 'PREPARING PICTURES...' : 'SHARE PRODUCT PICTURES',
                   ),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: brandMaroon,
+                    padding: const EdgeInsets.all(16),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                OutlinedButton.icon(
+                  onPressed: sharing ? null : _shareProductDescription,
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('SHARE DESCRIPTION & UPDATED PRICE'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: brandMaroon,
                     padding: const EdgeInsets.all(16),
