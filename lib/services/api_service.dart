@@ -490,6 +490,47 @@ class ApiService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> supportCategories() async {
+    final data = await _request('GET', '/support/categories');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> supportTickets({int page = 1, int perPage = 20}) async {
+    final data = await _request('GET', '/support/tickets', query: {
+      'page': '$page', 'per_page': '$perPage',
+    });
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> supportTicket(int id) async {
+    final data = await _request('GET', '/support/tickets/$id');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> createSupportTicket({
+    required String subject,
+    required String message,
+    required String category,
+    int orderId = 0,
+    Map<String, String> fields = const {},
+  }) async {
+    final data = await _request('POST', '/support/tickets', body: {
+      'subject': subject,
+      'message': message,
+      'category': category,
+      'order_id': orderId,
+      'fields': fields,
+    });
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> replySupportTicket(int id, String message) async {
+    final data = await _request('POST', '/support/tickets/$id/replies', body: {
+      'message': message,
+    });
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<void> logout() async {
     try {
       await _request(
