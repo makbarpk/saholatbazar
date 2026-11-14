@@ -36,7 +36,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _save() async {
     final name = _name.text.trim();
     final phone = _phone.text.trim();
-    final digits = phone.replaceAll(RegExp(r'\\D'), '');
+    final digits = phone.replaceAll(RegExp(r'\D'), '');
 
     if (name.isEmpty || name.length > 100) {
       ScaffoldMessenger.of(context).showSnackBar(
