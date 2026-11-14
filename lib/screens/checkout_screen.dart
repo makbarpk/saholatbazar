@@ -43,6 +43,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   Map<String, dynamic>? preview;
   Map<String, dynamic>? checkoutSettings;
   List<Map<String, dynamic>> bankGateways = [];
+  List<String> cityOptions = [];
   String? settingsError;
 
   bool get isBankTransfer =>
@@ -151,6 +152,15 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
     } catch (e) {
       settingsError = e.toString();
+    }
+
+    try {
+      final cities = await context.read<AppState>().api.pakistanCities();
+      if (mounted) {
+        setState(() => cityOptions = cities);
+      }
+    } catch (_) {
+      // Keep checkout usable; the city picker still allows a custom city.
     }
 
     if (mounted) {
@@ -459,6 +469,102 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+
+  Future<void> _chooseCity() async {
+    var query = '';
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) {
+          final term = query.trim().toLowerCase();
+          final matches = cityOptions
+              .where((item) => term.isEmpty || item.toLowerCase().contains(term))
+              .toList();
+
+          return SafeArea(
+            child: SizedBox(
+              height: MediaQuery.of(sheetContext).size.height * 0.78,
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 16,
+                  right: 16,
+                  top: 16,
+                  bottom: MediaQuery.of(sheetContext).viewInsets.bottom + 12,
+                ),
+                child: Column(
+                  children: [
+                    const Text(
+                      'Choose city',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      autofocus: true,
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search),
+                        labelText: 'Search city',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) => setSheetState(() => query = value),
+                    ),
+                    if (query.trim().isNotEmpty &&
+                        !cityOptions.any(
+                          (item) => item.toLowerCase() == query.trim().toLowerCase(),
+                        ))
+                      ListTile(
+                        leading: const Icon(Icons.add_location_alt_outlined),
+                        title: Text('Use "${query.trim()}"'),
+                        subtitle: const Text('City not in list? Use this name'),
+                        onTap: () => Navigator.pop(sheetContext, query.trim()),
+                      ),
+                    const SizedBox(height: 8),
+                    Expanded(
+                      child: matches.isEmpty
+                          ? const Center(child: Text('No matching city found.'))
+                          : ListView.builder(
+                              itemCount: matches.length,
+                              itemBuilder: (_, index) => ListTile(
+                                dense: true,
+                                title: Text(matches[index]),
+                                onTap: () => Navigator.pop(sheetContext, matches[index]),
+                              ),
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+
+    if (selected != null && selected.isNotEmpty && mounted) {
+      city.text = selected;
+      _invalidateCheckoutAttempt();
+      if (preview != null) {
+        setState(() => preview = null);
+      } else {
+        setState(() {});
+      }
+    }
+  }
+
+  Widget cityPickerField() => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          controller: city,
+          readOnly: true,
+          onTap: _chooseCity,
+          decoration: const InputDecoration(
+            labelText: 'City',
+            hintText: 'Tap to search or choose city',
+            suffixIcon: Icon(Icons.arrow_drop_down),
+          ),
+        ),
+      );
+
   Widget field(
     String label,
     TextEditingController controller, {
@@ -534,7 +640,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     ),
                     const SizedBox(height: 12),
                     field('Complete address', address),
-                    field('City', city),
+                    cityPickerField(),
                     field('Order note', note, optional: true),
                   ],
                   const SizedBox(height: 8),
