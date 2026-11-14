@@ -172,15 +172,18 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build test APK without release signing
+      - name: Build optimized release APKs without permanent signing
         if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        run: flutter build apk --debug
+        run: |
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+          echo "### Optimized release APK sizes (unsigned with permanent key; installable test builds)" >> "$GITHUB_STEP_SUMMARY"
+          find build/app/outputs/flutter-apk -type f -name '*-release.apk' -printf '%f: %k KB\\n' | sort >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build optimized release packages
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         run: |
           flutter build appbundle --release
-          flutter build apk --release --split-per-abi
+          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
           echo "### Release package sizes" >> "$GITHUB_STEP_SUMMARY"
           find build/app/outputs -type f \\( -name '*.aab' -o -name '*.apk' \\) -printf '%f: %k KB\\n' | sort >> "$GITHUB_STEP_SUMMARY"
 
@@ -198,9 +201,9 @@ jobs:
           name: Saholat-Bazar-OPTIMIZED-APK
           path: build/app/outputs/flutter-apk/*-release.apk
 
-      - name: Upload test APK (debug)
+      - name: Upload optimized release APKs (test signing)
         if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Saholat-Bazar-TEST-APK
-          path: build/app/outputs/flutter-apk/app-debug.apk
+          name: Saholat-Bazar-OPTIMIZED-TEST-APK
+          path: build/app/outputs/flutter-apk/*-release.apk
