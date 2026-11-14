@@ -235,6 +235,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
   }
 
+
+  void _invalidateCheckoutAttempt() {
+    _invalidateCheckoutAttempt();
+  }
+
   Map<String, dynamic> get basePayload => {
         'items': context
             .read<AppState>()
@@ -465,7 +470,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           controller: controller,
           keyboardType: type,
           onChanged: (_) {
-            checkoutAttemptKey = null;
+            _invalidateCheckoutAttempt();
 
             if (preview != null) {
               setState(() => preview = null);
@@ -588,7 +593,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       value: 'delivery',
                       groupValue: bankOption,
                       onChanged: (value) {
-                        checkoutAttemptKey = null;
+                        _invalidateCheckoutAttempt();
                         setState(() {
                           bankOption = value!;
                           preview = null;
