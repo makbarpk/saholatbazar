@@ -345,6 +345,21 @@ class AppState extends ChangeNotifier {
     );
   }
 
+  Future<void> updateProfile({
+    required String name,
+    required String phone,
+  }) async {
+    final sessionVersion = _sessionVersion;
+    if (!isLoggedIn) throw ApiException('Please log in to update your profile.');
+    final result = await api.updateProfile(name: name, phone: phone);
+    if (sessionVersion != _sessionVersion || !isLoggedIn) return;
+    final updatedUser = result['user'];
+    if (updatedUser is Map) {
+      user = Map<String, dynamic>.from(updatedUser);
+      notifyListeners();
+    }
+  }
+
   Future<void> refreshAccount() async {
     if (!isLoggedIn || syncingAccount) return;
     final sessionVersion = _sessionVersion;
