@@ -138,6 +138,11 @@ class _WalletScreenState extends State<WalletScreen> {
         title: Text(title),
         content: SingleChildScrollView(child: Form(key: formKey, child: Column(mainAxisSize: MainAxisSize.min, children: [
           for (final f in fields) ...[
+            if (f.bankOnly && !fields
+                .where((item) => item.options.isNotEmpty)
+                .expand((item) => item.options)
+                .where((option) => option['id'] == selected)
+                .any((option) => '${option['id']} ${option['label']}'.toLowerCase().contains('bank'))) const SizedBox.shrink() else ...[
             if (f.options.isNotEmpty)
               DropdownButtonFormField<String>(
                 value: selected,
@@ -154,6 +159,7 @@ class _WalletScreenState extends State<WalletScreen> {
                 validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : (f.numeric && (num.tryParse(v.trim()) ?? 0) <= 0 ? 'Enter a valid amount' : null),
               ),
             const SizedBox(height: 12),
+            ],
           ],
         ]))),
         actions: [
@@ -178,7 +184,7 @@ class _WalletScreenState extends State<WalletScreen> {
       _Field('method','Payout method',options:methods),
       _Field('title','Account holder name'),
       _Field('number','Mobile number / IBAN'),
-      _Field('bank_name','Bank name (for bank account)'),
+      _Field('bank_name','Bank name', bankOnly:true),
     ]);
     if (v == null || !mounted) return;
     await _action(() => context.read<AppState>().api.saveWalletAccount(method:v['selected']!,title:v['title']!,number:v['number']!,bankName:v['bank_name'] ?? ''), 'Payout account saved.');
@@ -316,6 +322,7 @@ class _WalletScreenState extends State<WalletScreen> {
 class _Field {
   final String key, label;
   final bool numeric;
+  final bool bankOnly;
   final List<Map<String,String>> options;
-  _Field(this.key,this.label,{this.numeric=false,this.options=const []});
+  _Field(this.key,this.label,{this.numeric=false,this.bankOnly=false,this.options=const []});
 }
