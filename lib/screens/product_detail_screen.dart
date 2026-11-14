@@ -45,36 +45,91 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   List<String> _imageUrls() {
     final urls = <String>[];
+    final seen = <String>{};
 
     void addUrl(dynamic value) {
-      if (value is String && value.trim().startsWith('http')) {
-        final url = value.trim();
-        if (!urls.contains(url)) urls.add(url);
+      if (value is Map) {
+        addUrl(value['src']);
+        addUrl(value['url']);
+        addUrl(value['image']);
+        return;
       }
+      if (value is! String || !value.trim().startsWith('http')) return;
+
+      final url = value.trim();
+      // Avoid repeated gallery entries even when the CDN adds tracking/query
+      // parameters or serves the same source URL with a different query.
+      final parsed = Uri.tryParse(url);
+      final key = parsed == null
+          ? url
+          : parsed.replace(query: '', fragment: '').toString();
+      if (seen.add(key)) urls.add(url);
     }
 
-    // Keep the main catalogue image first, then include every gallery image
-    // returned by the product-detail API.
     addUrl(widget.product.image);
 
     final data = detail ?? {};
-    for (final key in ['images', 'gallery_images', 'gallery']) {
+    for (final key in [
+      'images',
+      'gallery_images',
+      'gallery',
+      'variation_images',
+    ]) {
       final images = data[key];
       if (images is List) {
         for (final image in images) {
-          if (image is String) {
-            addUrl(image);
-          } else if (image is Map) {
-            addUrl(image['src']);
-            addUrl(image['url']);
-            addUrl(image['image']);
-          }
+          addUrl(image);
         }
+      } else {
+        addUrl(images);
       }
     }
 
     addUrl(data['image']);
+
+    // Variable products can expose their colour-specific photos on each
+    // variation instead of in the main gallery.
+    final variations = data['variations'];
+    if (variations is List) {
+      for (final variation in variations) {
+        if (variation is Map) {
+          addUrl(variation['image']);
+          addUrl(variation['images']);
+        }
+      }
+    }
+
     return urls;
+  }
+
+  bool _sameImageBytes(List<int> first, List<int> second) {
+    if (first.length != second.length) return false;
+    for (var i = 0; i < first.length; i++) {
+      if (first[i] != second[i]) return false;
+    }
+    return true;
+  }
+
+  String _shareImageFileName(String url, String fallback, Set<String> used) {
+    final uri = Uri.tryParse(url);
+    var name = uri == null || uri.pathSegments.isEmpty
+        ? ''
+        : Uri.decodeComponent(uri.pathSegments.last);
+    if (name.isEmpty || !name.contains('.')) name = fallback;
+
+    // Keep the original media-library filename, but remove characters that
+    // are unsafe in a temporary attachment filename.
+    name = name.replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_');
+    final dot = name.lastIndexOf('.');
+    final stem = dot > 0 ? name.substring(0, dot) : name;
+    final extension = dot > 0 ? name.substring(dot) : '';
+    var candidate = name;
+    var suffix = 2;
+    while (!used.add(candidate.toLowerCase())) {
+      candidate = '$stem-$suffix$extension';
+      suffix++;
+    }
+    return candidate;
   }
 
   String _plainDescription() {
@@ -151,6 +206,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     setState(() => sharing = true);
     try {
       final files = <XFile>[];
+      final downloadedImages = <List<int>>[];
+      final usedFileNames = <String>{};
       for (var i = 0; i < imageUrls.length; i++) {
         try {
           final response = await http
@@ -164,18 +221,36 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               response.headers['content-type'] ?? 'image/jpeg';
           if (!contentType.toLowerCase().startsWith('image/')) continue;
 
+          final bytes = response.bodyBytes;
+          // Some WooCommerce galleries repeat the same colour photo under
+          // different resized URLs. Compare the downloaded content, not only
+          // the URL, so each distinct picture is attached once.
+          if (downloadedImages.any((existing) =>
+              _sameImageBytes(existing, bytes))) {
+            continue;
+          }
+          downloadedImages.add(bytes);
+
           final extension = contentType.toLowerCase().contains('png')
               ? 'png'
               : contentType.toLowerCase().contains('webp')
                   ? 'webp'
                   : contentType.toLowerCase().contains('gif')
                       ? 'gif'
-                      : 'jpg';
+                      : contentType.toLowerCase().contains('jpeg')
+                          ? 'jpg'
+                          : 'jpg';
+
+          final fileName = _shareImageFileName(
+            imageUrls[i],
+            'saholat-product-${widget.product.id}-${i + 1}.$extension',
+            usedFileNames,
+          );
 
           files.add(
             XFile.fromData(
-              response.bodyBytes,
-              name: 'saholat-product-${widget.product.id}-${i + 1}.$extension',
+              bytes,
+              name: fileName,
               mimeType: contentType,
             ),
           );
