@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import 'login_screen.dart';
 import 'support_tickets_screen.dart';
+import 'edit_profile_screen.dart';
 
 Future<void> _refreshAccount(BuildContext context) async {
   try {
@@ -69,6 +70,16 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 24),
         const ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Reseller workspace'),
           subtitle: Text('Your existing website account permissions apply.')),
+        ListTile(
+          leading: const Icon(Icons.edit_outlined, color: Color(0xFF6D1735)),
+          title: const Text('Edit Profile'),
+          subtitle: const Text('Update your name and mobile number.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const EditProfileScreen()),
+          ),
+        ),
         if (state.accountSyncError != null)
           ListTile(leading: const Icon(Icons.sync_problem, color: Colors.orange),
             title: const Text('Website sync needs attention'), subtitle: Text(state.accountSyncError!)),
