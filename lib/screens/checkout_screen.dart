@@ -607,7 +607,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       value: 'pickup',
                       groupValue: bankOption,
                       onChanged: (value) {
-                        checkoutAttemptKey = null;
+                        _invalidateCheckoutAttempt();
                         setState(() {
                           bankOption = value!;
                           preview = null;
