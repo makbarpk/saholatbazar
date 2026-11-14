@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../state/app_state.dart';
 import '../main.dart';
 import 'register_screen.dart';
+import 'forgot_password_screen.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -25,7 +26,17 @@ class _LoginScreenState extends State<LoginScreen> {
     const SizedBox(height: 32), const Text('Welcome back', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w800)),
     const SizedBox(height: 18), TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email address', prefixIcon: Icon(Icons.email_outlined))),
     const SizedBox(height: 14), TextField(controller: password, obscureText: obscure, decoration: InputDecoration(labelText: 'Password', prefixIcon: const Icon(Icons.lock_outline), suffixIcon: IconButton(onPressed: () => setState(() => obscure = !obscure), icon: Icon(obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined)))),
-    const SizedBox(height: 22), Consumer<AppState>(builder: (_, state, __) => FilledButton(style: FilledButton.styleFrom(backgroundColor: brandMaroon, padding: const EdgeInsets.symmetric(vertical: 16)), onPressed: state.busy ? null : submit, child: state.busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('LOGIN TO RESELLER ACCOUNT'))),
+    Align(
+      alignment: Alignment.centerRight,
+      child: TextButton(
+        onPressed: () => Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => const ForgotPasswordScreen()),
+        ),
+        child: const Text('Forgot password?'),
+      ),
+    ),
+    const SizedBox(height: 12), Consumer<AppState>(builder: (_, state, __) => FilledButton(style: FilledButton.styleFrom(backgroundColor: brandMaroon, padding: const EdgeInsets.symmetric(vertical: 16)), onPressed: state.busy ? null : submit, child: state.busy ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('LOGIN TO RESELLER ACCOUNT'))),
     const SizedBox(height: 8),
     TextButton(
       onPressed: () async {
