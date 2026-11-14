@@ -172,18 +172,18 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build optimized release APKs without permanent signing
+      - name: Build universal release APK without permanent signing
         if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
         run: |
-          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
-          echo "### Optimized release APK sizes (unsigned with permanent key; installable test builds)" >> "$GITHUB_STEP_SUMMARY"
+          flutter build apk --release
+          echo "### Universal release APK size (test signing)" >> "$GITHUB_STEP_SUMMARY"
           find build/app/outputs/flutter-apk -type f -name '*-release.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Build optimized release packages
+      - name: Build Play Store bundle and universal APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         run: |
           flutter build appbundle --release
-          flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
+          flutter build apk --release
           echo "### Release package sizes" >> "$GITHUB_STEP_SUMMARY"
           find build/app/outputs -type f -name '*.aab' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
           find build/app/outputs -type f -name '*.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
@@ -195,16 +195,16 @@ jobs:
           name: Saholat-Bazar-PLAY-STORE-AAB
           path: build/app/outputs/bundle/release/app-release.aab
 
-      - name: Upload optimized ABI APKs
+      - name: Upload single universal APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Saholat-Bazar-OPTIMIZED-APK
-          path: build/app/outputs/flutter-apk/*-release.apk
+          name: Saholat-Bazar-UNIVERSAL-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload optimized release APKs (test signing)
+      - name: Upload single universal test APK
         if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
         uses: actions/upload-artifact@v4
         with:
-          name: Saholat-Bazar-OPTIMIZED-TEST-APK
-          path: build/app/outputs/flutter-apk/*-release.apk
+          name: Saholat-Bazar-UNIVERSAL-TEST-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
