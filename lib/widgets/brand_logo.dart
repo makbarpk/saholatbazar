@@ -17,7 +17,7 @@ class BrandLogo extends StatelessWidget {
         borderRadius: BorderRadius.circular(size * .25),
         boxShadow: const [BoxShadow(color: Color(0x1F6D1735), blurRadius: 12, offset: Offset(0, 4))],
       ),
-      child: Icon(Icons.shopping_bag_rounded, color: Colors.white, size: size * .56),
+      child: Text('SB', style: TextStyle(color: Colors.white, fontSize: size * .34, fontWeight: FontWeight.w900, letterSpacing: -1.2)),
     );
     if (!showName) return mark;
     return Row(mainAxisSize: MainAxisSize.min, children: [
