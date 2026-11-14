@@ -57,7 +57,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       for (final key in [
         'src', 'url', 'image_url', 'image_src', 'thumbnail',
         'full', 'large', 'image', 'images', 'gallery',
-        'gallery_images', 'variation_images',
+        'gallery_images', 'variation_images', 'variations', 'data', 'product',
       ]) {
         if (value.containsKey(key)) {
           _collectImageUrls(value[key], urls, seen);
