@@ -172,7 +172,7 @@ class OrderDetailScreen extends StatelessWidget {
                             onPressed: () async {
                               await launchUrl(
                                 trackingUri,
-                                mode: LaunchMode.externalApplication,
+                                mode: LaunchMode.inAppBrowserView,
                               );
                             },
                             icon: const Icon(Icons.open_in_new, size: 18),
