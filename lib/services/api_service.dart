@@ -359,7 +359,8 @@ class ApiService {
             if (node is! Map) continue;
             final item = Map<String, dynamic>.from(node);
             final children = item.remove('children');
-            item['parent'] = (item['parent'] as num?)?.toInt() ?? parentId;
+            // The tree nesting is authoritative. Some API payloads include parent: 0 even on child nodes.
+            item['parent'] = parentId;
             flattened.add(item);
             if (children is List) {
               final id = (item['id'] as num?)?.toInt() ?? 0;
