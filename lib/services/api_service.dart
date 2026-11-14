@@ -623,6 +623,27 @@ class ApiService {
     return Map<String, dynamic>.from(data);
   }
 
+  /// Read-only reseller dashboard backed by the existing Reseller Dropship ledger.
+  Future<Map<String, dynamic>> resellerDashboard({
+    String view = 'orders',
+    int page = 1,
+    int perPage = 20,
+    String stage = '',
+    String from = '',
+    String to = '',
+  }) async {
+    final query = <String, String>{
+      'view': view,
+      'page': '$page',
+      'per_page': '$perPage',
+    };
+    if (stage.isNotEmpty) query['stage'] = stage;
+    if (from.isNotEmpty) query['from'] = from;
+    if (to.isNotEmpty) query['to'] = to;
+    final data = await _request('GET', '/reseller/dashboard', query: query);
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<Map<String, dynamic>> supportCategories() async {
     final data = await _request('GET', '/support/categories');
     return Map<String, dynamic>.from(data);
