@@ -770,7 +770,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               preview!['total_order_profit'],
                             ),
                             _row(
-                              'COD deduction from profit',
+                              'Tax / COD deduction from profit (${preview!['cod_rate_percent'] ?? '0'}%)',
                               preview!['cod_deducted_from_profit'],
                             ),
                             const Divider(),
