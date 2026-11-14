@@ -68,14 +68,11 @@ class ApiService {
         response = await _client
             .get(requestUri, headers: headers)
             .timeout(const Duration(seconds: 30));
-      } else if (method == 'POST') {
-        response = await _client
-            .post(
-              requestUri,
-              headers: headers,
-              body: jsonEncode(body ?? {}),
-            )
-            .timeout(const Duration(seconds: 40));
+      } else if (method == 'POST' || method == 'PUT') {
+        final request = method == 'POST'
+            ? _client.post(requestUri, headers: headers, body: jsonEncode(body ?? {}))
+            : _client.put(requestUri, headers: headers, body: jsonEncode(body ?? {}));
+        response = await request.timeout(const Duration(seconds: 40));
       } else {
         throw ApiException('Unsupported request method.');
       }
@@ -190,6 +187,17 @@ class ApiService {
 
   Future<Map<String, dynamic>> me() async {
     final data = await _request('GET', '/me');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> updateProfile({
+    required String name,
+    required String phone,
+  }) async {
+    final data = await _request('PUT', '/me', body: {
+      'name': name.trim(),
+      'phone': phone.trim(),
+    });
     return Map<String, dynamic>.from(data);
   }
 
