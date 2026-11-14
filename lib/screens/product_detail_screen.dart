@@ -86,19 +86,8 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   }
 
   Future<List<String>> _shareGalleryUrls() async {
-    final urls = _imageUrls();
-    final seen = <String>{};
-    for (final url in urls) {
-      final parsed = Uri.tryParse(url);
-      seen.add(parsed == null
-          ? url
-          : parsed.replace(query: '', fragment: '').toString());
-    }
-
-    // The public WooCommerce Store API is the authoritative source for the
-    // complete product gallery. Merge it with the authenticated mobile API
-    // response so missing gallery fields in older mobile API responses do
-    // not cause the cover image to be repeated.
+    // Use WooCommerce's ordered gallery as the single authoritative source.
+    // Merging recursively discovered aliases can repeat the cover image.
     try {
       final uri = Uri.parse(
         'https://saholatbazar.com/wp-json/wc/store/v1/products/${widget.product.id}',
@@ -109,15 +98,27 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       ).timeout(const Duration(seconds: 25));
       if (response.statusCode >= 200 && response.statusCode < 300) {
         final decoded = jsonDecode(response.body);
-        if (decoded is Map) {
-          _collectImageUrls(decoded['images'], urls, seen);
-          _collectImageUrls(decoded['image'], urls, seen);
+        final images = decoded is Map ? decoded['images'] : null;
+        if (images is List) {
+          final urls = <String>[];
+          final seen = <String>{};
+          for (final image in images) {
+            if (image is! Map) continue;
+            final value = (image['src'] ?? image['url'] ?? '').toString().trim();
+            if (!value.startsWith('https://') && !value.startsWith('http://')) continue;
+            final parsed = Uri.tryParse(value);
+            final key = parsed == null
+                ? value
+                : parsed.replace(query: '', fragment: '').toString();
+            if (seen.add(key)) urls.add(value);
+          }
+          if (urls.isNotEmpty) return urls;
         }
       }
     } catch (_) {
-      // Keep the gallery images already supplied by the reseller API.
+      // Fall back to the authenticated reseller API response.
     }
-    return urls;
+    return _imageUrls();
   }
 
   bool _sameImageBytes(List<int> first, List<int> second) {
