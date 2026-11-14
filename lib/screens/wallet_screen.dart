@@ -241,14 +241,43 @@ class _WalletScreenState extends State<WalletScreen> {
   }
 
   Future<void> _withdraw() async {
-    if (accounts.isEmpty) { _message('Please add a payout account first.'); await _addAccount(); return; }
-    final opts = accounts.map((a) => {'id':a['id'].toString(),'label':'${a['method_label'] ?? a['method']} · ${a['number']}'}).toList();
+    if (accounts.isEmpty) {
+      _message('Please add a payout account first.');
+      await _addAccount();
+      return;
+    }
+    final validAccounts = accounts.where((a) {
+      final id = (a['id'] ?? a['account_id'] ?? a['payout_account_id'])?.toString().trim() ?? '';
+      final number = (a['number'] ?? a['account_number'] ?? a['iban'] ?? a['mobile_number'])?.toString().trim() ?? '';
+      return id.isNotEmpty && id != 'null' && number.isNotEmpty;
+    }).toList();
+    if (validAccounts.isEmpty) {
+      _message('Saved payout account details are incomplete. Please add the account again.');
+      await _addAccount();
+      return;
+    }
+    final opts = validAccounts.map((a) {
+      final method = (a['method_label'] ?? a['method_name'] ?? a['method'] ?? 'Payout').toString();
+      final title = (a['title'] ?? a['account_title'] ?? a['account_name'] ?? a['holder_name'] ?? '').toString();
+      final number = (a['number'] ?? a['account_number'] ?? a['iban'] ?? a['mobile_number']).toString();
+      final bank = (a['bank_name'] ?? a['bank'] ?? '').toString();
+      final id = (a['id'] ?? a['account_id'] ?? a['payout_account_id']).toString();
+      return {'id': id, 'label': [method, title, number, bank].where((s) => s.trim().isNotEmpty).join(' · ')};
+    }).toList();
     final v = await _formDialog('Request withdrawal', [
       _Field('amount','Amount (Rs.)',numeric:true),
-      _Field('account','Payout account',options:opts),
+      _Field('account','Payee / payout account',options:opts),
     ]);
     if (v == null || !mounted) return;
-    await _action(() => context.read<AppState>().api.createWalletWithdrawal(amount:num.parse(v['amount']!),accountId:v['selected']!), 'Withdrawal request submitted.');
+    final accountId = v['selected']?.trim() ?? '';
+    if (accountId.isEmpty || accountId == 'null') {
+      _message('Please select a valid payout account.');
+      return;
+    }
+    await _action(() => context.read<AppState>().api.createWalletWithdrawal(
+      amount: num.parse(v['amount']!),
+      accountId: accountId,
+    ), 'Withdrawal request submitted.');
   }
 
   Future<void> _action(Future<dynamic> Function() task, String success) async {
