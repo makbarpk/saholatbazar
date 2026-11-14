@@ -185,6 +185,16 @@ class ApiService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> requestPasswordReset(String email) async {
+    final data = await _request(
+      'POST',
+      '/auth/forgot-password',
+      auth: false,
+      body: {'email': email.trim()},
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<Map<String, dynamic>> me() async {
     final data = await _request('GET', '/me');
     return Map<String, dynamic>.from(data);
