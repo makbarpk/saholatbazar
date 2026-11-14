@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:webview_flutter/webview_flutter.dart';
 
 import '../main.dart';
 import '../state/app_state.dart';
@@ -234,22 +233,14 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () {
                             final orderId = int.tryParse(order['id']?.toString() ?? '') ?? 0;
-                            final orderKey = _value(order['order_key'], fallback: '');
-                            final pageUrl = _value(
-                              order['view_url'] ?? order['order_url'] ?? order['permalink'],
-                              fallback: 'https://saholatbazar.com/my-account/view-order/$orderId/',
-                            );
-                            final uri = Uri.parse(pageUrl);
-                            final trackingPage = orderKey.isNotEmpty
-                                ? uri.replace(queryParameters: {
-                                    ...uri.queryParameters,
-                                    'key': orderKey,
-                                  })
-                                : uri;
                             Navigator.of(context).push(MaterialPageRoute(
-                              builder: (_) => _WebsiteTrackingPage(
-                                url: trackingPage,
-                                orderNumber: _value(order['number'], fallback: orderId.toString()),
+                              builder: (_) => _NativeTrackingScreen(
+                                orderId: orderId,
+                                websiteStatus: _value(status, fallback: 'Received'),
+                                courier: _value(courier, fallback: 'Courier'),
+                                trackingNumber: _value(number),
+                                courierStatus: _value(parcelStatus, fallback: 'Awaiting update'),
+                                events: events,
                               ),
                             ));
                           },
@@ -512,98 +503,3 @@ class _NativeTrackingScreenState extends State<_NativeTrackingScreen> {
   }
 }
 
-
-class _WebsiteTrackingPage extends StatefulWidget {
-  final Uri url;
-  final String orderNumber;
-
-  const _WebsiteTrackingPage({
-    required this.url,
-    required this.orderNumber,
-  });
-
-  @override
-  State<_WebsiteTrackingPage> createState() => _WebsiteTrackingPageState();
-}
-
-class _WebsiteTrackingPageState extends State<_WebsiteTrackingPage> {
-  late final WebViewController _controller;
-  bool _loading = true;
-  String? _error;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setNavigationDelegate(NavigationDelegate(
-        onPageStarted: (_) {
-          if (mounted) setState(() {
-            _loading = true;
-            _error = null;
-          });
-        },
-        onPageFinished: (_) {
-          if (mounted) setState(() => _loading = false);
-        },
-        onWebResourceError: (error) {
-          if (error.isForMainFrame == true && mounted) {
-            setState(() {
-              _loading = false;
-              _error = 'Tracking page load nahi ho saka. Internet check karke Refresh karein.';
-            });
-          }
-        },
-      ))
-      ..loadRequest(widget.url);
-  }
-
-  Future<void> _refresh() async {
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    await _controller.reload();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text('Track Order #${widget.orderNumber}'),
-        actions: [
-          IconButton(
-            tooltip: 'Refresh tracking page',
-            onPressed: _refresh,
-            icon: const Icon(Icons.refresh),
-          ),
-        ],
-      ),
-      body: Stack(
-        children: [
-          WebViewWidget(controller: _controller),
-          if (_loading)
-            const LinearProgressIndicator(),
-          if (_error != null)
-            Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(_error!, textAlign: TextAlign.center),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _refresh,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('TRY AGAIN'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
