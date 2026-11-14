@@ -11,12 +11,14 @@ class ForgotPasswordScreen extends StatefulWidget {
 
 class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final _email = TextEditingController();
+  final _api = ApiService();
   bool _busy = false;
   bool _sent = false;
 
   @override
   void dispose() {
     _email.dispose();
+    _api.dispose();
     super.dispose();
   }
 
@@ -31,7 +33,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
     setState(() => _busy = true);
     try {
-      final result = await ApiService().requestPasswordReset(email);
+      final result = await _api.requestPasswordReset(email);
       if (!mounted) return;
       setState(() => _sent = true);
       ScaffoldMessenger.of(context).showSnackBar(
