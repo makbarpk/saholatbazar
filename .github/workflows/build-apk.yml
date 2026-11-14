@@ -26,6 +26,116 @@ jobs:
       - name: Generate Android Project
         run: flutter create --platforms=android .
 
+      - name: Configure permanent Android release signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import base64
+          import os
+          from pathlib import Path
+
+          required = [
+              "ANDROID_KEYSTORE_BASE64",
+              "ANDROID_KEYSTORE_PASSWORD",
+              "ANDROID_KEY_ALIAS",
+              "ANDROID_KEY_PASSWORD",
+          ]
+          missing = [name for name in required if not os.environ.get(name)]
+          if missing:
+              raise SystemExit(
+                  "Missing GitHub Actions secrets: " + ", ".join(missing)
+                  + ". Create one permanent Android upload keystore and add all four secrets."
+              )
+
+          android = Path("android")
+          app_gradle = android / "app" / "build.gradle"
+          app_gradle_kts = android / "app" / "build.gradle.kts"
+          gradle_file = app_gradle if app_gradle.exists() else app_gradle_kts
+          if not gradle_file.exists():
+              raise SystemExit("Flutter Android Gradle file was not generated.")
+
+          keystore = android / "app" / "upload-keystore.jks"
+          keystore.write_bytes(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"]))
+          properties = android / "key.properties"
+          properties.write_text(
+              "storePassword=" + os.environ["ANDROID_KEYSTORE_PASSWORD"] + "\n"
+              + "keyPassword=" + os.environ["ANDROID_KEY_PASSWORD"] + "\n"
+              + "keyAlias=" + os.environ["ANDROID_KEY_ALIAS"] + "\n"
+              + "storeFile=app/upload-keystore.jks\n"
+          )
+
+          source = gradle_file.read_text()
+          if "signingConfigs" in source and "signingConfigs.release" in source:
+              print("Release signing already configured; preserving existing configuration.")
+          elif gradle_file.suffix == ".kts":
+              config = '''
+          val keystoreProperties = java.util.Properties()
+          val keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))
+          }
+
+          '''
+              source = source.replace("android {", config + "android {", 1)
+              source = source.replace(
+                  "    buildTypes {",
+                  '''    signingConfigs {
+                  create("release") {
+                      keyAlias = keystoreProperties["keyAlias"] as String
+                      keyPassword = keystoreProperties["keyPassword"] as String
+                      storeFile = file(keystoreProperties["storeFile"] as String)
+                      storePassword = keystoreProperties["storePassword"] as String
+                  }
+              }
+
+              buildTypes {''',
+                  1
+              )
+              source = source.replace(
+                  'getByName("release") {',
+                  'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")',
+                  1
+              )
+          else:
+              config = '''
+          def keystoreProperties = new Properties()
+          def keystorePropertiesFile = rootProject.file("key.properties")
+          if (keystorePropertiesFile.exists()) {
+              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+          }
+
+          '''
+              source = source.replace("android {", config + "android {", 1)
+              source = source.replace(
+                  "    buildTypes {",
+                  '''    signingConfigs {
+                  release {
+                      keyAlias keystoreProperties['keyAlias']
+                      keyPassword keystoreProperties['keyPassword']
+                      storeFile file(keystoreProperties['storeFile'])
+                      storePassword keystoreProperties['storePassword']
+                  }
+              }
+
+              buildTypes {''',
+                  1
+              )
+              source = source.replace(
+                  "        release {",
+                  "        release {\n            signingConfig signingConfigs.release",
+                  1
+              )
+
+          if "signingConfig" not in source:
+              raise SystemExit("Could not configure release signing in Gradle.")
+          gradle_file.write_text(source)
+          print("Permanent release signing configured.")
+          PY
+
       - name: Ensure Android Internet Permission
         run: |
           python3 - <<'PY'
@@ -33,20 +143,14 @@ jobs:
 
           path = Path("android/app/src/main/AndroidManifest.xml")
           content = path.read_text()
-
           permission = 'android.permission.INTERNET'
-
           if permission not in content:
               content = content.replace(
                   '<application',
-                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
+                  '<uses-permission android:name="android.permission.INTERNET"/>\\n    <application',
                   1
               )
               path.write_text(content)
-
-          print("Android Manifest:")
-          print(path.read_text())
-
           if permission not in path.read_text():
               raise SystemExit("ERROR: INTERNET permission missing")
           print("SUCCESS: INTERNET permission verified")
@@ -54,15 +158,15 @@ jobs:
 
       - name: Check Website HTTPS
         run: |
-          curl -f -sS -L --max-time 30 \
-            -o /dev/null \
-            -w "Website HTTP Status: %{http_code}\n" \
+          curl -f -sS -L --max-time 30 \\
+            -o /dev/null \\
+            -w "Website HTTP Status: %{http_code}\\n" \\
             https://saholatbazar.com/wp-json/
 
       - name: Install dependencies
         run: flutter pub get
 
-      - name: Build APK (skip broken Android Lint vital analysis)
+      - name: Build signed APK
         run: |
           cd android
           ./gradlew assembleRelease -x lintVitalAnalyzeRelease
