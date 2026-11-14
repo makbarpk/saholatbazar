@@ -226,9 +226,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                           onPressed: () {
                             Navigator.of(context).push(MaterialPageRoute(
                               builder: (_) => _NativeTrackingScreen(
+                                orderId: int.tryParse(order['id']?.toString() ?? '') ?? 0,
+                                websiteStatus: _value(order['status_label'] ?? order['status'], fallback: 'Order received'),
                                 courier: _value(courier, fallback: 'Courier'),
                                 trackingNumber: _value(number),
-                                currentStatus: _value(parcelStatus, fallback: 'Awaiting update'),
+                                courierStatus: _value(parcelStatus, fallback: 'Awaiting courier response'),
                                 events: events,
                               ),
                             ));
@@ -253,18 +255,86 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
 }
 
 
-class _NativeTrackingScreen extends StatelessWidget {
+class _NativeTrackingScreen extends StatefulWidget {
+  final int orderId;
+  final String websiteStatus;
   final String courier;
   final String trackingNumber;
-  final String currentStatus;
+  final String courierStatus;
   final List<Map<String, dynamic>> events;
 
   const _NativeTrackingScreen({
+    required this.orderId,
+    required this.websiteStatus,
     required this.courier,
     required this.trackingNumber,
-    required this.currentStatus,
+    required this.courierStatus,
     required this.events,
   });
+
+  @override
+  State<_NativeTrackingScreen> createState() => _NativeTrackingScreenState();
+}
+
+class _NativeTrackingScreenState extends State<_NativeTrackingScreen> {
+  late String _websiteStatus;
+  late String _courierStatus;
+  late List<Map<String, dynamic>> _events;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _websiteStatus = widget.websiteStatus;
+    _courierStatus = widget.courierStatus;
+    _events = List<Map<String, dynamic>>.from(widget.events);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing || widget.orderId <= 0) return;
+    setState(() => _refreshing = true);
+    try {
+      final result = await context.read<AppState>().api.orders(perPage: 100);
+      final rows = (result['orders'] as List? ?? []).whereType<Map>();
+      for (final raw in rows) {
+        final order = Map<String, dynamic>.from(raw);
+        if (order['id']?.toString() != widget.orderId.toString()) continue;
+        final status = (order['status_label'] ?? order['status'])?.toString().trim();
+        final rawTracking = order['tracking'];
+        final parcels = rawTracking is List
+            ? rawTracking.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : rawTracking is Map ? [Map<String, dynamic>.from(rawTracking)] : <Map<String, dynamic>>[];
+        Map<String, dynamic>? parcel;
+        for (final item in parcels) {
+          if ((item['tracking_number'] ?? item['number'])?.toString() == widget.trackingNumber) {
+            parcel = item;
+            break;
+          }
+        }
+        parcel ??= parcels.isNotEmpty ? parcels.first : null;
+        final courierStatus = parcel?['tracking_status'] ?? parcel?['status'];
+        final rawEvents = parcel?['events'] ?? parcel?['tracking_events'] ?? parcel?['entries'] ?? parcel?['history'];
+        final events = rawEvents is List
+            ? rawEvents.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList()
+            : <Map<String, dynamic>>[];
+        if (mounted) {
+          setState(() {
+            if (status != null && status.isNotEmpty) _websiteStatus = status;
+            if (courierStatus != null && courierStatus.toString().trim().isNotEmpty) {
+              _courierStatus = courierStatus.toString().trim();
+            }
+            if (events.isNotEmpty) _events = events;
+          });
+        }
+        break;
+      }
+    } catch (_) {
+      // Keep the last known website status if the network is unavailable.
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   String _eventValue(Map<String, dynamic> event, List<String> keys, {String fallback = ''}) {
     for (final key in keys) {
@@ -278,106 +348,123 @@ class _NativeTrackingScreen extends StatelessWidget {
     final parsed = DateTime.tryParse(raw);
     if (parsed == null) return raw;
     final local = parsed.toLocal();
-    final d = local.day.toString().padLeft(2, '0');
-    final m = local.month.toString().padLeft(2, '0');
-    final y = local.year.toString();
-    final h = local.hour.toString().padLeft(2, '0');
-    final min = local.minute.toString().padLeft(2, '0');
-    return '$d/$m/$y  $h:$min';
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}  ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
   }
 
   @override
   Widget build(BuildContext context) {
-    final orderedEvents = [...events];
+    final orderedEvents = [..._events];
     orderedEvents.sort((a, b) {
       final ad = DateTime.tryParse(_eventValue(a, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
       final bd = DateTime.tryParse(_eventValue(b, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
       if (ad == null || bd == null) return 0;
       return ad.compareTo(bd);
     });
-
     return Scaffold(
-      appBar: AppBar(title: const Text('Shipment Tracking')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
+      appBar: AppBar(
+        title: const Text('Shipment Tracking'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh website status',
+            onPressed: _refreshing ? null : _refresh,
+            icon: _refreshing
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refresh,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(widget.courier, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                    const SizedBox(height: 6),
+                    Text('Tracking number: ${widget.trackingNumber}', style: const TextStyle(color: Colors.black54)),
+                    const SizedBox(height: 14),
+                    const Text('LATEST WEBSITE ORDER STATUS', style: TextStyle(fontSize: 11, color: Colors.black54, letterSpacing: 1)),
+                    const SizedBox(height: 5),
+                    Text(_websiteStatus, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: brandMaroon)),
+                    const SizedBox(height: 12),
+                    const Text('COURIER RESPONSE', style: TextStyle(fontSize: 11, color: Colors.black54, letterSpacing: 1)),
+                    const SizedBox(height: 5),
+                    Text(_courierStatus, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            const Text('Tracking History', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 10),
+            _timelineItem(
+              title: 'Website order status: $_websiteStatus',
+              location: 'Latest status saved on Saholat Bazar website',
+              rawDate: '',
+              isLast: orderedEvents.isEmpty,
+            ),
+            if (orderedEvents.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(left: 28, top: 6),
+                child: Text('Courier scan history will appear here when available from the website.',
+                    style: TextStyle(color: Colors.black54, height: 1.4)),
+              )
+            else
+              ...orderedEvents.asMap().entries.map((entry) {
+                final event = entry.value;
+                return _timelineItem(
+                  title: _eventValue(event, ['status', 'description', 'activity', 'event', 'details', 'message'], fallback: 'Tracking update'),
+                  location: _eventValue(event, ['location', 'city', 'station', 'address']),
+                  rawDate: _eventValue(event, ['date', 'datetime', 'timestamp', 'created_at', 'time']),
+                  isLast: entry.key == orderedEvents.length - 1,
+                );
+              }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _timelineItem({required String title, required String location, required String rawDate, required bool isLast}) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Card(
+          SizedBox(
+            width: 28,
+            child: Column(
+              children: [
+                Container(width: 12, height: 12,
+                    decoration: const BoxDecoration(color: brandMaroon, shape: BoxShape.circle)),
+                if (!isLast) Expanded(child: Container(width: 2, color: Colors.black12)),
+              ],
+            ),
+          ),
+          Expanded(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.only(bottom: 20),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(courier, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 6),
-                  Text('Tracking number: $trackingNumber', style: const TextStyle(color: Colors.black54)),
-                  const SizedBox(height: 12),
-                  const Text('LATEST STATUS', style: TextStyle(fontSize: 11, color: Colors.black54, letterSpacing: 1)),
-                  const SizedBox(height: 5),
-                  Text(currentStatus, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: brandMaroon)),
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                  if (location.isNotEmpty) Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(location, style: const TextStyle(color: Colors.black54)),
+                  ),
+                  if (rawDate.isNotEmpty) Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(_formatDate(rawDate), style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                  ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 18),
-          const Text('Tracking History', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 10),
-          if (orderedEvents.isEmpty)
-            const Card(
-              child: Padding(
-                padding: EdgeInsets.all(16),
-                child: Text(
-                  'Courier scan updates abhi API response mein available nahi hain. Jab backend actual tracking events provide karega, woh yahan timeline mein nazar aayenge.',
-                  style: TextStyle(color: Colors.black54, height: 1.45),
-                ),
-              ),
-            )
-          else
-            ...orderedEvents.asMap().entries.map((entry) {
-              final event = entry.value;
-              final title = _eventValue(event, ['status', 'description', 'activity', 'event', 'details', 'message'], fallback: 'Tracking update');
-              final location = _eventValue(event, ['location', 'city', 'station', 'address']);
-              final rawDate = _eventValue(event, ['date', 'datetime', 'timestamp', 'created_at', 'time']);
-              final isLast = entry.key == orderedEvents.length - 1;
-              return IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      width: 28,
-                      child: Column(
-                        children: [
-                          Container(
-                            width: 12,
-                            height: 12,
-                            decoration: const BoxDecoration(color: brandMaroon, shape: BoxShape.circle),
-                          ),
-                          if (!isLast) Expanded(child: Container(width: 2, color: Colors.black12)),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 20),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                            if (location.isNotEmpty) Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(location, style: const TextStyle(color: Colors.black54)),
-                            ),
-                            if (rawDate.isNotEmpty) Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(_formatDate(rawDate), style: const TextStyle(color: Colors.black54, fontSize: 12)),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }),
         ],
       ),
     );
