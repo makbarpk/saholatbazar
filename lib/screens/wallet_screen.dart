@@ -47,14 +47,57 @@ class _WalletScreenState extends State<WalletScreen> {
     });
     try {
       if (!nextPage) {
-        await state.loadWallet();
-        final results = await Future.wait([
-          state.api.walletTransactions(page: 1, perPage: 20),
-          state.api.walletSettings(),
-          state.api.walletAccounts(),
-          state.api.walletTopups(),
-          state.api.walletWithdrawals(),
+        final failures = <String>[];
+
+        Future<T> safeLoad<T>(
+          String label,
+          Future<T> Function() request,
+          T fallback,
+        ) async {
+          try {
+            return await request();
+          } catch (e) {
+            failures.add('$label: $e');
+            return fallback;
+          }
+        }
+
+        // Balance and each wallet section load independently. A single
+        // unavailable endpoint must not prevent the other sections appearing.
+        try {
+          await state.loadWallet();
+        } catch (e) {
+          failures.add('Balance: $e');
+        }
+
+        final results = await Future.wait<dynamic>([
+          safeLoad<Map<String, dynamic>>(
+            'Ledger',
+            () => state.api.walletTransactions(page: 1, perPage: 20),
+            <String, dynamic>{},
+          ),
+          safeLoad<Map<String, dynamic>>(
+            'Wallet settings',
+            () => state.api.walletSettings(),
+            <String, dynamic>{},
+          ),
+          safeLoad<List<dynamic>>(
+            'Payout accounts',
+            () => state.api.walletAccounts(),
+            <dynamic>[],
+          ),
+          safeLoad<List<dynamic>>(
+            'Top-up requests',
+            () => state.api.walletTopups(),
+            <dynamic>[],
+          ),
+          safeLoad<List<dynamic>>(
+            'Withdrawal requests',
+            () => state.api.walletWithdrawals(),
+            <dynamic>[],
+          ),
         ]);
+
         if (!mounted || !context.read<AppState>().isLoggedIn || context.read<AppState>().user?['id']?.toString() != userId) return;
         final ledger = results[0] as Map<String, dynamic>;
         setState(() {
@@ -63,7 +106,9 @@ class _WalletScreenState extends State<WalletScreen> {
           accounts = (results[2] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
           topups = (results[3] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
           withdrawals = (results[4] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
-          page = 1; totalPages = (ledger['total_pages'] as num?)?.toInt() ?? 1; error = null;
+          page = 1;
+          totalPages = (ledger['total_pages'] as num?)?.toInt() ?? 1;
+          error = failures.isEmpty ? null : failures.join('\\n');
         });
       } else {
         final result = await state.api.walletTransactions(page: targetPage, perPage: 20);
