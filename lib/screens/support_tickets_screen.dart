@@ -102,8 +102,8 @@ class _CreateTicketScreenState extends State<_CreateTicketScreen>{
     final fields=(d['fields'] as List? ?? []).whereType<Map>();
     for(final f in fields){final k=f['key'].toString();_values[k]=TextEditingController();}
     final cats=(d['categories'] as List? ?? []).map((e)=>e.toString()).toList();
-    setState(()=>{_config=d,_category=cats.isNotEmpty?cats.first:null,_loading=false});
-  }catch(e){if(mounted)setState(()=>{_error=e.toString(),_loading=false});}}
+    setState(() { _config=d; _category=cats.isNotEmpty?cats.first:null; _loading=false; });
+  }catch(e){if(mounted)setState(() { _error=e.toString(); _loading=false; });}}
   Future<void> _submit()async{
     if(!_form.currentState!.validate())return;setState(()=>_saving=true);
     try{
@@ -170,8 +170,8 @@ class _TicketDetailScreenState extends State<_TicketDetailScreen>{
   void initState(){super.initState();WidgetsBinding.instance.addPostFrameCallback((_)=>_load());}
   Future<void> _load()async{try{
     final d=await context.read<AppState>().api.supportTicket(widget.id);if(!mounted)return;
-    setState(()=>{_ticket=Map<String,dynamic>.from(d['ticket'] as Map),_replies=(d['replies'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList(),_loading=false,_error=null});
-  }catch(e){if(mounted)setState(()=>{_error=e.toString(),_loading=false});}}
+    setState(() { _ticket=Map<String,dynamic>.from(d['ticket'] as Map); _replies=(d['replies'] as List? ?? []).whereType<Map>().map((e)=>Map<String,dynamic>.from(e)).toList(); _loading=false; _error=null; });
+  }catch(e){if(mounted)setState(() { _error=e.toString(); _loading=false; });}}
   Future<void> _send()async{if(_reply.text.trim().isEmpty)return;setState(()=>_sending=true);
     try{await context.read<AppState>().api.replySupportTicket(widget.id,_reply.text.trim());_reply.clear();await _load();if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Reply sent.')));}
     catch(e){if(mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(e.toString())));}
