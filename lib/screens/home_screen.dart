@@ -11,7 +11,8 @@ import 'category_products_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   final ValueChanged<int>? onNavigate;
-  const HomeScreen({super.key, this.onNavigate});
+  final VoidCallback? onOpenMenu;
+  const HomeScreen({super.key, this.onNavigate, this.onOpenMenu});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -75,6 +76,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(tooltip: 'Menu', onPressed: widget.onOpenMenu, icon: const Icon(Icons.menu_rounded)),
         title: const BrandLogo(size: 38, showName: true),
         actions: [
           IconButton(
