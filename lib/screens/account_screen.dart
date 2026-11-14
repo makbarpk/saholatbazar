@@ -4,6 +4,7 @@ import '../state/app_state.dart';
 import 'login_screen.dart';
 import 'support_tickets_screen.dart';
 import 'edit_profile_screen.dart';
+import 'reseller_dashboard_screen.dart';
 
 Future<void> _refreshAccount(BuildContext context) async {
   try {
@@ -70,6 +71,13 @@ class AccountScreen extends StatelessWidget {
         const SizedBox(height: 24),
         const ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Reseller workspace'),
           subtitle: Text('Your existing website account permissions apply.')),
+        ListTile(
+          leading: const Icon(Icons.dashboard_outlined, color: Color(0xFF6D1735)),
+          title: const Text('Reseller Dashboard'),
+          subtitle: const Text('View dropshipping orders, stages and profit summary.'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ResellerDashboardScreen())),
+        ),
         ListTile(
           leading: const Icon(Icons.edit_outlined, color: Color(0xFF6D1735)),
           title: const Text('Edit Profile'),
