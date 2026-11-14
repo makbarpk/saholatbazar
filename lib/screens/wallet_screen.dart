@@ -7,309 +7,236 @@ import 'login_screen.dart';
 
 class WalletScreen extends StatefulWidget {
   const WalletScreen({super.key});
-
   @override
   State<WalletScreen> createState() => _WalletScreenState();
 }
 
 class _WalletScreenState extends State<WalletScreen> {
-  bool loading = true;
-  bool loadingMore = false;
-  bool requestInProgress = false;
+  bool loading = true, loadingMore = false, busy = false;
   String? error;
-  List<Map<String, dynamic>> transactions = [];
-  int page = 1;
-  int totalPages = 1;
+  List<Map<String, dynamic>> transactions = [], accounts = [], topups = [], withdrawals = [];
+  Map<String, dynamic> settings = {};
+  int page = 1, totalPages = 1;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (context.read<AppState>().isLoggedIn) {
-        load();
-      } else {
-        setState(() => loading = false);
-      }
+      if (context.read<AppState>().isLoggedIn) load();
+      else setState(() => loading = false);
     });
   }
 
   Future<void> _login() async {
-    final result = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(builder: (_) => const LoginScreen()),
-    );
-    if (!mounted) return;
-    if (result == true || context.read<AppState>().isLoggedIn) {
-      await load();
-    }
+    final result = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const LoginScreen()));
+    if (mounted && (result == true || context.read<AppState>().isLoggedIn)) await load();
   }
 
   Future<void> load({bool nextPage = false}) async {
     final state = context.read<AppState>();
-    if (!state.isLoggedIn) {
-      if (mounted) setState(() => loading = false);
-      return;
-    }
-    if (requestInProgress) return;
-    if (nextPage && page >= totalPages) return;
-
-    final requestedUserId = state.user?['id']?.toString();
-    final requestedPage = nextPage ? page + 1 : 1;
-    requestInProgress = true;
+    if (!state.isLoggedIn || busy || (nextPage && page >= totalPages)) return;
+    final userId = state.user?['id']?.toString();
+    final targetPage = nextPage ? page + 1 : 1;
+    busy = true;
     setState(() {
-      if (nextPage) {
-        loadingMore = true;
-      } else {
-        loading = true;
-        error = null;
-        page = 1;
-      }
+      if (nextPage) loadingMore = true;
+      else { loading = true; error = null; page = 1; }
     });
-
     try {
-      if (!nextPage) await state.loadWallet();
-      final result = await state.api.walletTransactions(
-        page: requestedPage,
-        perPage: 20,
-      );
-      final rows = (result['transactions'] as List? ?? [])
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row))
-          .toList();
-
-      if (!mounted ||
-          !context.read<AppState>().isLoggedIn ||
-          context.read<AppState>().user?['id']?.toString() != requestedUserId) {
-        return;
-      }
-
-      setState(() {
-        if (nextPage) {
-          final existingIds = transactions
-              .map((item) => item['id']?.toString())
-              .whereType<String>()
-              .toSet();
-          transactions.addAll(rows.where((item) {
-            final id = item['id']?.toString();
-            return id == null || !existingIds.contains(id);
-          }));
-        } else {
-          transactions = rows;
-        }
-        page = requestedPage;
-        totalPages = (result['total_pages'] as num?)?.toInt() ??
-            (rows.length >= 20 ? requestedPage + 1 : requestedPage);
-        error = null;
-      });
-    } catch (e) {
-      if (mounted &&
-          context.read<AppState>().isLoggedIn &&
-          context.read<AppState>().user?['id']?.toString() == requestedUserId) {
-        setState(() => error = e.toString());
-      }
-    } finally {
-      requestInProgress = false;
-      if (mounted) {
+      if (!nextPage) {
+        await state.loadWallet();
+        final results = await Future.wait([
+          state.api.walletTransactions(page: 1, perPage: 20),
+          state.api.walletSettings(),
+          state.api.walletAccounts(),
+          state.api.walletTopups(),
+          state.api.walletWithdrawals(),
+        ]);
+        if (!mounted || !context.read<AppState>().isLoggedIn || context.read<AppState>().user?['id']?.toString() != userId) return;
+        final ledger = results[0] as Map<String, dynamic>;
         setState(() {
-          loading = false;
-          loadingMore = false;
+          transactions = (ledger['transactions'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+          settings = results[1] as Map<String,dynamic>;
+          accounts = (results[2] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+          topups = (results[3] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+          withdrawals = (results[4] as List).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+          page = 1; totalPages = (ledger['total_pages'] as num?)?.toInt() ?? 1; error = null;
+        });
+      } else {
+        final result = await state.api.walletTransactions(page: targetPage, perPage: 20);
+        final rows = (result['transactions'] as List? ?? []).whereType<Map>().map((e) => Map<String,dynamic>.from(e)).toList();
+        if (!mounted || !context.read<AppState>().isLoggedIn || context.read<AppState>().user?['id']?.toString() != userId) return;
+        setState(() {
+          final ids = transactions.map((e) => e['id']?.toString()).toSet();
+          transactions.addAll(rows.where((e) => !ids.contains(e['id']?.toString())));
+          page = targetPage; totalPages = (result['total_pages'] as num?)?.toInt() ?? targetPage;
         });
       }
+    } catch (e) {
+      if (mounted) setState(() => error = e.toString());
+    } finally {
+      busy = false;
+      if (mounted) setState(() { loading = false; loadingMore = false; });
     }
   }
 
-  String _date(dynamic value) {
-    final parsed = DateTime.tryParse(value?.toString() ?? '');
-    if (parsed == null) return '';
-    final local = parsed.toLocal();
-    return '${local.day.toString().padLeft(2, '0')}/'
-        '${local.month.toString().padLeft(2, '0')}/'
-        '${local.year}';
+  Future<Map<String, String>?> _formDialog(String title, List<_Field> fields) async {
+    final controllers = <String, TextEditingController>{for (final f in fields) f.key: TextEditingController()};
+    String? selected = fields.where((f) => f.options.isNotEmpty).firstOrNull?.options.firstOrNull?['id']?.toString();
+    final formKey = GlobalKey<FormState>();
+    final result = await showDialog<Map<String,String>>(context: context, builder: (dialogContext) => StatefulBuilder(
+      builder: (context, setDialog) => AlertDialog(
+        title: Text(title),
+        content: SingleChildScrollView(child: Form(key: formKey, child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final f in fields) ...[
+            if (f.options.isNotEmpty)
+              DropdownButtonFormField<String>(
+                value: selected,
+                decoration: InputDecoration(labelText: f.label),
+                items: f.options.map((o) => DropdownMenuItem(value: o['id'].toString(), child: Text(o['label'].toString()))).toList(),
+                onChanged: (v) => setDialog(() => selected = v),
+                validator: (v) => v == null ? 'Please select one' : null,
+              )
+            else
+              TextFormField(
+                controller: controllers[f.key],
+                decoration: InputDecoration(labelText: f.label),
+                keyboardType: f.numeric ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                validator: (v) => (v == null || v.trim().isEmpty) ? 'Required' : (f.numeric && (num.tryParse(v.trim()) ?? 0) <= 0 ? 'Enter a valid amount' : null),
+              ),
+            const SizedBox(height: 12),
+          ],
+        ]))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('CANCEL')),
+          FilledButton(onPressed: () {
+            if (!formKey.currentState!.validate()) return;
+            final values = <String,String>{for (final e in controllers.entries) e.key: e.value.text.trim()};
+            if (selected != null) values['selected'] = selected!;
+            Navigator.pop(dialogContext, values);
+          }, child: const Text('CONTINUE')),
+        ],
+      ),
+    ));
+    for (final c in controllers.values) { c.dispose(); }
+    return result;
   }
+
+  Future<void> _addAccount() async {
+    final methods = (settings['payout_methods'] as List? ?? []).whereType<Map>().map((e) => {'id': e['id'].toString(), 'label': e['label'].toString()}).toList();
+    if (methods.isEmpty) { _message('Payout methods are not configured.'); return; }
+    final v = await _formDialog('Add payout account', [
+      _Field('method','Payout method',options:methods),
+      _Field('title','Account holder name'),
+      _Field('number','Mobile number / IBAN'),
+      _Field('bank_name','Bank name (for bank account)'),
+    ]);
+    if (v == null || !mounted) return;
+    await _action(() => context.read<AppState>().api.saveWalletAccount(method:v['selected']!,title:v['title']!,number:v['number']!,bankName:v['bank_name'] ?? ''), 'Payout account saved.');
+  }
+
+  Future<void> _topup() async {
+    final methods = (settings['topup_methods'] as List? ?? []).whereType<Map>().map((e) => {'id':e['id'].toString(),'label':e['label'].toString()}).toList();
+    if (methods.isEmpty) { _message('Top-up payment methods are not configured.'); return; }
+    final v = await _formDialog('Request wallet top-up', [
+      _Field('amount','Amount (Rs.)',numeric:true),
+      _Field('method','Payment method',options:methods),
+      _Field('sender_number','Sender mobile/account number'),
+      _Field('trx_id','Transaction ID'),
+    ]);
+    if (v == null || !mounted) return;
+    final method = (settings['topup_methods'] as List).firstWhere((e) => e['id'].toString() == v['selected']);
+    final accountInfo = [method['title'],method['bank_name'],method['account_number']].where((e) => e != null && e.toString().isNotEmpty).join('\n');
+    if (accountInfo.isNotEmpty) {
+      final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(title: Text(method['label'].toString()),content: SelectableText(accountInfo),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('CANCEL')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('I HAVE PAID'))]));
+      if (ok != true || !mounted) return;
+    }
+    await _action(() => context.read<AppState>().api.createWalletTopup(amount:num.parse(v['amount']!),method:v['selected']!,senderNumber:v['sender_number']!,transactionId:v['trx_id']!), 'Top-up request submitted for verification.');
+  }
+
+  Future<void> _withdraw() async {
+    if (accounts.isEmpty) { _message('Please add a payout account first.'); await _addAccount(); return; }
+    final opts = accounts.map((a) => {'id':a['id'].toString(),'label':'${a['method_label'] ?? a['method']} · ${a['number']}'}).toList();
+    final v = await _formDialog('Request withdrawal', [
+      _Field('amount','Amount (Rs.)',numeric:true),
+      _Field('account','Payout account',options:opts),
+    ]);
+    if (v == null || !mounted) return;
+    await _action(() => context.read<AppState>().api.createWalletWithdrawal(amount:num.parse(v['amount']!),accountId:v['selected']!), 'Withdrawal request submitted.');
+  }
+
+  Future<void> _action(Future<dynamic> Function() task, String success) async {
+    try { await task(); if (!mounted) return; _message(success); await load(); }
+    catch (e) { if (mounted) _message(e.toString()); }
+  }
+
+  Future<void> _deleteAccount(String id) async {
+    final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(title: const Text('Remove payout account?'),content: const Text('This account will be removed from your saved payout methods.'),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('CANCEL')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('REMOVE'))]));
+    if (ok == true && mounted) await _action(() => context.read<AppState>().api.deleteWalletAccount(id), 'Payout account removed.');
+  }
+
+  void _message(String text) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text))); }
+  String _date(dynamic value) {
+    final d = DateTime.tryParse(value?.toString() ?? '');
+    if (d == null) return '';
+    final x = d.toLocal();
+    return '${x.day.toString().padLeft(2,'0')}/${x.month.toString().padLeft(2,'0')}/${x.year}';
+  }
+
+  Widget _requests(String title, List<Map<String,dynamic>> rows) => Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+    const SizedBox(height:20),Text(title,style:const TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
+    if(rows.isEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('No requests yet',style:TextStyle(color:Colors.black54))),
+    for(final r in rows.take(8)) Card(elevation:0,child:ListTile(
+      title:Text('Rs. ${r['amount'] ?? '0.00'}',style:const TextStyle(fontWeight:FontWeight.w700)),
+      subtitle:Text('${r['method_label'] ?? ''} · ${_date(r['created_at'])}${(r['admin_note'] ?? '').toString().isNotEmpty ? '\n${r['admin_note']}' : ''}'),
+      trailing:Container(padding:const EdgeInsets.symmetric(horizontal:9,vertical:5),decoration:BoxDecoration(color:r['status']=='approved'?Colors.green.withValues(alpha:.12):r['status']=='rejected'?Colors.red.withValues(alpha:.12):Colors.orange.withValues(alpha:.12),borderRadius:BorderRadius.circular(20)),child:Text((r['status'] ?? 'pending').toString().toUpperCase(),style:const TextStyle(fontSize:10,fontWeight:FontWeight.w800))),
+    )),
+  ]);
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: const Text('My Wallet'),
-          actions: [
-            if (context.watch<AppState>().isLoggedIn)
-              IconButton(
-                onPressed: loading || loadingMore ? null : () => load(),
-                tooltip: 'Refresh wallet',
-                icon: const Icon(Icons.refresh),
-              ),
-          ],
-        ),
-        body: Consumer<AppState>(
-          builder: (context, state, _) {
-            if (!state.isLoggedIn) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(Icons.account_balance_wallet_outlined,
-                          size: 56, color: Colors.black38),
-                      const SizedBox(height: 12),
-                      const Text('Login required',
-                          style: TextStyle(
-                              fontSize: 20, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 8),
-                      const Text(
-                        'Your wallet is available after logging in. You can continue browsing as a guest.',
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      FilledButton(
-                        onPressed: _login,
-                        child: const Text('LOGIN'),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
+    appBar:AppBar(title:const Text('My Wallet'),actions:[if(context.watch<AppState>().isLoggedIn)IconButton(onPressed:loading?null:()=>load(),icon:const Icon(Icons.refresh))]),
+    body:Consumer<AppState>(builder:(context,state,_) {
+      if (!state.isLoggedIn) return Center(child:Column(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.account_balance_wallet_outlined,size:56),const SizedBox(height:12),const Text('Login required'),const SizedBox(height:14),FilledButton(onPressed:_login,child:const Text('LOGIN'))]));
+      if (loading) return const Center(child:CircularProgressIndicator());
+      if (error != null && transactions.isEmpty && settings.isEmpty) return Center(child:Padding(padding:const EdgeInsets.all(24),child:Column(mainAxisSize:MainAxisSize.min,children:[Text(error!,textAlign:TextAlign.center),const SizedBox(height:12),OutlinedButton(onPressed:load,child:const Text('TRY AGAIN'))])));
+      final wallet = state.walletData ?? {};
+      return RefreshIndicator(onRefresh:load,child:ListView(padding:const EdgeInsets.all(16),physics:const AlwaysScrollableScrollPhysics(),children:[
+        Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(gradient:const LinearGradient(colors:[brandMaroon,Color(0xFF9C4264)]),borderRadius:BorderRadius.circular(20)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          const Text('AVAILABLE WALLET BALANCE',style:TextStyle(color:Colors.white70,fontSize:11,letterSpacing:1)),
+          const SizedBox(height:12),Text('Rs. ${wallet['balance'] ?? '0.00'}',style:const TextStyle(color:Colors.white,fontSize:30,fontWeight:FontWeight.w900)),
+          const SizedBox(height:8),Text('Withdrawable: Rs. ${wallet['withdrawable'] ?? '0.00'}',style:const TextStyle(color:Colors.white70)),
+        ])),
+        const SizedBox(height:14),
+        Wrap(spacing:8,runSpacing:8,children:[
+          FilledButton.icon(onPressed:_topup,icon:const Icon(Icons.add_card),label:const Text('TOP UP')),
+          OutlinedButton.icon(onPressed:_withdraw,icon:const Icon(Icons.account_balance),label:const Text('WITHDRAW')),
+          OutlinedButton.icon(onPressed:_addAccount,icon:const Icon(Icons.manage_accounts),label:const Text('PAYOUT ACCOUNTS')),
+        ]),
+        if (error != null) Padding(padding:const EdgeInsets.only(top:8),child:Text(error!,style:const TextStyle(color:Colors.red))),
+        const SizedBox(height:20),const Text('Saved payout accounts',style:TextStyle(fontSize:17,fontWeight:FontWeight.w800)),
+        if(accounts.isEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:10),child:Text('No payout account saved yet.',style:TextStyle(color:Colors.black54))),
+        for(final a in accounts) Card(elevation:0,child:ListTile(leading:const Icon(Icons.account_balance_wallet_outlined),title:Text(a['title']?.toString() ?? ''),subtitle:Text('${a['method_label'] ?? a['method']} · ${a['number'] ?? ''}${(a['bank_name'] ?? '').toString().isNotEmpty ? ' · ${a['bank_name']}' : ''}'),trailing:IconButton(tooltip:'Remove account',icon:const Icon(Icons.delete_outline),onPressed:()=>_deleteAccount(a['id'].toString())))),
+        _requests('Top-up requests',topups),_requests('Withdrawal requests',withdrawals),
+        const SizedBox(height:22),const Text('Wallet Ledger',style:TextStyle(fontSize:18,fontWeight:FontWeight.w800)),
+        if(transactions.isEmpty) const Padding(padding:EdgeInsets.symmetric(vertical:22),child:Center(child:Text('No wallet transactions yet'))),
+        for(final t in transactions) Card(margin:const EdgeInsets.only(top:8),elevation:0,child:ListTile(
+          leading:CircleAvatar(backgroundColor:t['type']=='credit'?Colors.green.withValues(alpha:.1):Colors.red.withValues(alpha:.1),child:Icon(t['type']=='credit'?Icons.add:Icons.remove,color:t['type']=='credit'?Colors.green:Colors.red)),
+          title:Text(t['source_label']?.toString() ?? t['source']?.toString() ?? 'Wallet activity',style:const TextStyle(fontWeight:FontWeight.w700)),
+          subtitle:Text('${(t['note'] ?? '').toString()}${_date(t['created_at']).isNotEmpty ? ' · ${_date(t['created_at'])}' : ''}'),
+          trailing:Text('${t['type']=='credit'?'+':'-'} Rs. ${t['amount'] ?? '0.00'}',style:TextStyle(fontWeight:FontWeight.w800,color:t['type']=='credit'?Colors.green:Colors.red)),
+        )),
+        if(page<totalPages) Center(child:TextButton(onPressed:loadingMore?null:()=>load(nextPage:true),child:loadingMore?const CircularProgressIndicator():const Text('LOAD MORE TRANSACTIONS'))),
+        const SizedBox(height:12),const Text('All wallet credits, withdrawals and profit releases are verified and processed by Saholat Bazar Wallet.',style:TextStyle(color:Colors.black54,height:1.5)),
+      ]));
+    }),
+  );
+}
 
-            if (loading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (error != null && transactions.isEmpty) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(error!, textAlign: TextAlign.center),
-                      const SizedBox(height: 12),
-                      OutlinedButton.icon(
-                        onPressed: load,
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('TRY AGAIN'),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }
-
-            final wallet = state.walletData ?? {};
-            return RefreshIndicator(
-              onRefresh: load,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.all(16),
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(22),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                          colors: [brandMaroon, Color(0xFF9C4264)]),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('AVAILABLE WALLET BALANCE',
-                            style: TextStyle(
-                                color: Colors.white70,
-                                fontSize: 11,
-                                letterSpacing: 1)),
-                        const SizedBox(height: 12),
-                        Text('Rs. ${wallet['balance'] ?? '0.00'}',
-                            style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 30,
-                                fontWeight: FontWeight.w900)),
-                        const SizedBox(height: 8),
-                        Text(
-                            'Withdrawable: Rs. ${wallet['withdrawable'] ?? '0.00'}',
-                            style: const TextStyle(color: Colors.white70)),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 22),
-                  const Text('Wallet Transactions',
-                      style:
-                          TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-                  const SizedBox(height: 8),
-                  if (error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Text(error!,
-                          style: const TextStyle(color: Colors.red)),
-                    ),
-                  if (transactions.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 28),
-                      child: Center(child: Text('No wallet transactions yet')),
-                    )
-                  else
-                    ...transactions.map((transaction) {
-                      final type = transaction['type']?.toString() ?? '';
-                      final isCredit = type == 'credit';
-                      final amount =
-                          transaction['amount']?.toString() ?? '0.00';
-                      final label = transaction['source_label']?.toString() ??
-                          transaction['source']?.toString() ??
-                          'Wallet activity';
-                      final note = transaction['note']?.toString() ?? '';
-                      final date = _date(transaction['created_at']);
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 9),
-                        child: ListTile(
-                          leading: CircleAvatar(
-                            backgroundColor: isCredit
-                                ? Colors.green.withValues(alpha: .10)
-                                : Colors.red.withValues(alpha: .10),
-                            child: Icon(
-                              isCredit
-                                  ? Icons.add_rounded
-                                  : Icons.remove_rounded,
-                              color: isCredit ? Colors.green : Colors.red,
-                            ),
-                          ),
-                          title: Text(label,
-                              style:
-                                  const TextStyle(fontWeight: FontWeight.w700)),
-                          subtitle: Text([
-                            if (note.isNotEmpty) note,
-                            if (date.isNotEmpty) date,
-                          ].join(' • ')),
-                          trailing: Text(
-                            '${isCredit ? '+' : '-'} Rs. $amount',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w800,
-                              color: isCredit ? Colors.green : Colors.red,
-                            ),
-                          ),
-                        ),
-                      );
-                    }),
-                  if (page < totalPages)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      child: Center(
-                        child: loadingMore
-                            ? const CircularProgressIndicator()
-                            : OutlinedButton.icon(
-                                onPressed: () => load(nextPage: true),
-                                icon: const Icon(Icons.expand_more),
-                                label: const Text('LOAD MORE TRANSACTIONS'),
-                              ),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'Wallet information is read-only. All balances and profit releases remain managed by Saholat Bazar Wallet.',
-                    style: TextStyle(color: Colors.black54, height: 1.5),
-                  ),
-                ],
-              ),
-            );
-          },
-        ),
-      );
+class _Field {
+  final String key, label;
+  final bool numeric;
+  final List<Map<String,String>> options;
+  _Field(this.key,this.label,{this.numeric=false,this.options=const []});
 }
