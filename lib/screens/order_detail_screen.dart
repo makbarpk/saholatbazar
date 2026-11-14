@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 
@@ -145,9 +144,8 @@ class OrderDetailScreen extends StatelessWidget {
               final number = parcel['tracking_number'] ?? parcel['number'];
               final url = parcel['tracking_url'] ?? parcel['url'];
               final parcelStatus = parcel['tracking_status'] ?? parcel['status'];
-              final trackingUri = Uri.tryParse(url?.toString() ?? '');
-              final canOpen = trackingUri != null &&
-                  (trackingUri.scheme == 'https' || trackingUri.scheme == 'http');
+              final eventsRaw = parcel['events'] ?? parcel['tracking_events'] ?? parcel['entries'] ?? parcel['history'];
+              final events = eventsRaw is List ? eventsRaw.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
               return Card(
                 margin: const EdgeInsets.only(top: 8),
                 child: Padding(
@@ -165,20 +163,24 @@ class OrderDetailScreen extends StatelessWidget {
                       _infoRow('Courier', courier),
                       _infoRow('Tracking number', number),
                       _infoRow('Status', parcelStatus),
-                      if (canOpen)
-                        Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            onPressed: () async {
-                              await launchUrl(
-                                trackingUri,
-                                mode: LaunchMode.inAppBrowserView,
-                              );
-                            },
-                            icon: const Icon(Icons.open_in_new, size: 18),
-                            label: const Text('Track Shipment'),
-                          ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: () {
+                            Navigator.of(context).push(MaterialPageRoute(
+                              builder: (_) => _NativeTrackingScreen(
+                                courier: _value(courier, fallback: 'Courier'),
+                                trackingNumber: _value(number),
+                                currentStatus: _value(parcelStatus, fallback: 'Awaiting update'),
+                                events: events,
+                              ),
+                            ));
+                          },
+                          icon: const Icon(Icons.local_shipping_outlined),
+                          label: const Text('Track Shipment'),
                         ),
+                      ),
                     ],
                   ),
                 ),
@@ -187,6 +189,138 @@ class OrderDetailScreen extends StatelessWidget {
           _sectionTitle('Order Summary'),
           _infoRow('Order total', '${_value(order['currency'], fallback: 'PKR')} ${_value(order['total'], fallback: '0')}'),
           _infoRow('Net reseller profit', 'Rs. ${_value(order['net_reseller_profit'], fallback: '0')}'),
+        ],
+      ),
+    );
+  }
+}
+
+
+class _NativeTrackingScreen extends StatelessWidget {
+  final String courier;
+  final String trackingNumber;
+  final String currentStatus;
+  final List<Map<String, dynamic>> events;
+
+  const _NativeTrackingScreen({
+    required this.courier,
+    required this.trackingNumber,
+    required this.currentStatus,
+    required this.events,
+  });
+
+  String _eventValue(Map<String, dynamic> event, List<String> keys, {String fallback = ''}) {
+    for (final key in keys) {
+      final value = event[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    return fallback;
+  }
+
+  String _formatDate(String raw) {
+    final parsed = DateTime.tryParse(raw);
+    if (parsed == null) return raw;
+    final local = parsed.toLocal();
+    final d = local.day.toString().padLeft(2, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final y = local.year.toString();
+    final h = local.hour.toString().padLeft(2, '0');
+    final min = local.minute.toString().padLeft(2, '0');
+    return '$d/$m/$y  $h:$min';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final orderedEvents = [...events];
+    orderedEvents.sort((a, b) {
+      final ad = DateTime.tryParse(_eventValue(a, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
+      final bd = DateTime.tryParse(_eventValue(b, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
+      if (ad == null || bd == null) return 0;
+      return ad.compareTo(bd);
+    });
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Shipment Tracking')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(courier, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  Text('Tracking number: $trackingNumber', style: const TextStyle(color: Colors.black54)),
+                  const SizedBox(height: 12),
+                  const Text('LATEST STATUS', style: TextStyle(fontSize: 11, color: Colors.black54, letterSpacing: 1)),
+                  const SizedBox(height: 5),
+                  Text(currentStatus, style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: brandMaroon)),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          const Text('Tracking History', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          if (orderedEvents.isEmpty)
+            const Card(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'Courier scan updates abhi API response mein available nahi hain. Jab backend actual tracking events provide karega, woh yahan timeline mein nazar aayenge.',
+                  style: TextStyle(color: Colors.black54, height: 1.45),
+                ),
+              ),
+            )
+          else
+            ...orderedEvents.asMap().entries.map((entry) {
+              final event = entry.value;
+              final title = _eventValue(event, ['status', 'description', 'activity', 'event', 'details', 'message'], fallback: 'Tracking update');
+              final location = _eventValue(event, ['location', 'city', 'station', 'address']);
+              final rawDate = _eventValue(event, ['date', 'datetime', 'timestamp', 'created_at', 'time']);
+              final isLast = entry.key == orderedEvents.length - 1;
+              return IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: 28,
+                      child: Column(
+                        children: [
+                          Container(
+                            width: 12,
+                            height: 12,
+                            decoration: const BoxDecoration(color: brandMaroon, shape: BoxShape.circle),
+                          ),
+                          if (!isLast) Expanded(child: Container(width: 2, color: Colors.black12)),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 20),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                            if (location.isNotEmpty) Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(location, style: const TextStyle(color: Colors.black54)),
+                            ),
+                            if (rawDate.isNotEmpty) Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text(_formatDate(rawDate), style: const TextStyle(color: Colors.black54, fontSize: 12)),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
