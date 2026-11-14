@@ -136,15 +136,22 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
   @override
   Widget build(BuildContext context) {
     final allCategories = context.watch<AppState>().categories;
-    final categories = [...allCategories];
+    // Keep the dropdown focused on this main category and its direct
+    // subcategories instead of showing unrelated categories from the store.
+    final rootCategoryId =
+        _selectedCategory.parent == 0 ? _selectedCategory.id : _selectedCategory.parent;
+    final rootCategory = allCategories.where((item) => item.id == rootCategoryId);
+    final subcategories = allCategories
+        .where((item) => item.parent == rootCategoryId)
+        .toList()
+      ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final categories = <Category>[
+      if (rootCategory.isNotEmpty) rootCategory.first else widget.category,
+      ...subcategories,
+    ];
     if (!categories.any((item) => item.id == _selectedCategory.id)) {
-      categories.insert(0, _selectedCategory);
+      categories.add(_selectedCategory);
     }
-    categories.sort((a, b) {
-      final aName = a.parent == 0 ? a.name : '  ${a.name}';
-      final bName = b.parent == 0 ? b.name : '  ${b.name}';
-      return aName.toLowerCase().compareTo(bName.toLowerCase());
-    });
 
     return Scaffold(
       appBar: AppBar(title: Text(_selectedCategory.name)),
@@ -156,7 +163,7 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
               value: _selectedCategory,
               isExpanded: true,
               decoration: const InputDecoration(
-                labelText: 'Select a category',
+                labelText: 'Select a subcategory',
                 prefixIcon: Icon(Icons.category_outlined),
                 border: OutlineInputBorder(),
               ),
@@ -165,7 +172,7 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
                 return DropdownMenuItem<Category>(
                   value: category,
                   child: Text(
-                    isChild ? '   ↳ ${category.name}' : category.name,
+                    category.id == rootCategoryId ? category.name : '   ↳ ${category.name}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
