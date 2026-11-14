@@ -305,8 +305,48 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
   Widget build(BuildContext context) {
     final p = widget.product;
     final variations = (detail?['variations'] as List?) ?? [];
+    final productDescription = _plainDescription();
+    final hasProductDescription =
+        productDescription.isNotEmpty && productDescription != p.name;
     return Scaffold(
       appBar: AppBar(title: const Text('Product details')),
+      bottomNavigationBar: loading
+          ? null
+          : SafeArea(
+              top: false,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: brandMaroon,
+                    minimumSize: const Size.fromHeight(52),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                  ),
+                  onPressed: (p.type == 'variable' && variationId == 0)
+                      ? null
+                      : () {
+                          final added = context.read<AppState>().addToCart(
+                                p,
+                                variationId: variationId,
+                                variationLabel: variationLabel,
+                                variationPrice: variationPrice,
+                                variationStockStatus: variationStockStatus,
+                              );
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                added ? 'Added to cart' : 'This product is currently out of stock',
+                              ),
+                            ),
+                          );
+                        },
+                  icon: const Icon(Icons.add_shopping_cart),
+                  label: const Text('ADD TO CART'),
+                ),
+              ),
+            ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(
@@ -460,10 +500,34 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text(
-                  detail?['short_description']?.toString() ?? '',
-                  style: const TextStyle(height: 1.5),
-                ),
+                if (hasProductDescription) ...[
+                  const SizedBox(height: 4),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF8F3F5),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Product Details',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          productDescription,
+                          style: const TextStyle(height: 1.55),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (variations.isNotEmpty) ...[
                   const SizedBox(height: 18),
                   const Text(
@@ -524,33 +588,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                     padding: const EdgeInsets.all(16),
                   ),
                 ),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: brandMaroon,
-                    padding: const EdgeInsets.all(16),
-                  ),
-                  onPressed: (p.type == 'variable' && variationId == 0)
-                      ? null
-                      : () {
-                          final added = context.read<AppState>().addToCart(
-                                p,
-                                variationId: variationId,
-                                variationLabel: variationLabel,
-                                variationPrice: variationPrice,
-                                variationStockStatus: variationStockStatus,
-                              );
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(
-                                added ? 'Added to cart' : 'This product is currently out of stock',
-                              ),
-                            ),
-                          );
-                        },
-                  icon: const Icon(Icons.add_shopping_cart),
-                  label: const Text('ADD TO CART'),
-                ),
+                const SizedBox(height: 16),
               ],
             ),
     );
