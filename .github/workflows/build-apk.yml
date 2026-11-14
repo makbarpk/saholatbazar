@@ -177,7 +177,7 @@ jobs:
         run: |
           flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
           echo "### Optimized release APK sizes (unsigned with permanent key; installable test builds)" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs/flutter-apk -type f -name '*-release.apk' -printf '%f: %k KB\\n' | sort >> "$GITHUB_STEP_SUMMARY"
+          find build/app/outputs/flutter-apk -type f -name '*-release.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build optimized release packages
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
@@ -185,7 +185,8 @@ jobs:
           flutter build appbundle --release
           flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64
           echo "### Release package sizes" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs -type f \\( -name '*.aab' -o -name '*.apk' \\) -printf '%f: %k KB\\n' | sort >> "$GITHUB_STEP_SUMMARY"
+          find build/app/outputs -type f -name '*.aab' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
+          find build/app/outputs -type f -name '*.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Play Store bundle
         if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
