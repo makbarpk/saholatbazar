@@ -44,6 +44,6 @@ class _LoginScreenState extends State<LoginScreen> {
         TextButton(onPressed: () async { final created = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => const RegisterScreen())); if (mounted && created == true) Navigator.of(context).pop(true); }, child: const Text('New here? Create an account')),
         const SizedBox(height: 8),
         const Text('Use your existing Saholat Bazar Customer account. Reseller access follows your website account permissions.', textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Colors.black54, height: 1.5)),
-      ]))))),
+      ])))))),
   );
 }
