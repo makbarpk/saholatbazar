@@ -32,7 +32,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String payment = 'cod';
   String bankOption = 'delivery';
   String? checkoutAttemptKey;
-  static const String _checkoutAttemptStorageKey = 'sb_reseller_checkout_attempt_v1';
+  String get _checkoutAttemptStorageKey =>
+      'sb_reseller_checkout_attempt_${context.read<AppState>().user?['id'] ?? 'unknown'}';
   final FlutterSecureStorage _checkoutStorage = const FlutterSecureStorage();
 
   Map<String, dynamic>? preview;
