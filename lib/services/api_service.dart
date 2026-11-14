@@ -468,13 +468,56 @@ class ApiService {
     required String method,
     required String senderNumber,
     required String transactionId,
+    String? receiptPath,
   }) async {
-    final data = await _request('POST', '/wallet/topups', body: {
-      'amount': amount,
+    if (receiptPath == null || receiptPath.isEmpty) {
+      final data = await _request('POST', '/wallet/topups', body: {
+        'amount': amount,
+        'method': method,
+        'sender_number': senderNumber.trim(),
+        'trx_id': transactionId.trim(),
+      });
+      return Map<String, dynamic>.from(data);
+    }
+
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/wallet/topups'),
+    );
+    request.headers['Accept'] = 'application/json';
+    final savedToken = await token;
+    if (savedToken != null && savedToken.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $savedToken';
+    }
+    request.fields.addAll({
+      'amount': amount.toString(),
       'method': method,
       'sender_number': senderNumber.trim(),
       'trx_id': transactionId.trim(),
     });
+    request.files.add(await http.MultipartFile.fromPath('receipt', receiptPath));
+
+    late http.StreamedResponse streamed;
+    try {
+      streamed = await _client.send(request).timeout(const Duration(seconds: 40));
+    } on TimeoutException {
+      throw ApiException('Connection timed out. Please try again.');
+    } on http.ClientException catch (e) {
+      throw ApiException('Website connection error: ${e.message}');
+    }
+    final response = await http.Response.fromStream(streamed).timeout(const Duration(seconds: 40));
+    dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } catch (_) {
+      throw ApiException('Website returned an invalid response. HTTP ${response.statusCode}', response.statusCode);
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300 ||
+        (data is Map && data['success'] == false)) {
+      final message = data is Map ? data['message']?.toString() : null;
+      throw ApiException(message ?? 'Top-up request failed (${response.statusCode}).', response.statusCode);
+    }
+    if (data is! Map) throw ApiException('Invalid top-up response.');
     return Map<String, dynamic>.from(data);
   }
 
