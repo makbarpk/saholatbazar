@@ -23,6 +23,7 @@ class AppState extends ChangeNotifier {
 
   final List<CartItem> cart = [];
   static const String _cartStorageKey = 'sb_reseller_cart_v1';
+  static const String _userStorageKey = 'sb_reseller_user_v1';
   final FlutterSecureStorage _cartStorage = const FlutterSecureStorage();
 
   Future<void> _restoreCart() async {
@@ -72,37 +73,47 @@ class AppState extends ChangeNotifier {
     final saved = await api.token;
     if (sessionVersion != _sessionVersion || saved == null || saved.isEmpty) return;
 
+    // Restore the locally saved session immediately. A temporary network
+    // outage must not turn a returning customer into a guest.
+    try {
+      final savedUser = await _cartStorage.read(key: _userStorageKey);
+      if (savedUser != null && savedUser.isNotEmpty) {
+        final decodedUser = jsonDecode(savedUser);
+        if (decodedUser is Map) {
+          user = Map<String, dynamic>.from(decodedUser);
+        }
+      }
+    } catch (_) {
+      // A damaged profile cache must not remove the saved login token.
+    }
+    if (sessionVersion != _sessionVersion) return;
+    isLoggedIn = true;
+    notifyListeners();
+
     try {
       final result = await api.me();
       if (sessionVersion != _sessionVersion) return;
-
-      user = Map<String, dynamic>.from(
-        result['user'] ?? result,
-      );
-
-      isLoggedIn = true;
-      // Pull the latest wallet balance from the website when a saved
-      // session is restored; the website remains the source of truth.
+      user = Map<String, dynamic>.from(result['user'] ?? result);
+      await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
       try {
         await loadWallet();
       } catch (e) {
-        if (sessionVersion == _sessionVersion) {
-          accountSyncError = e.toString();
-        }
+        if (sessionVersion == _sessionVersion) accountSyncError = e.toString();
       }
     } catch (e) {
       if (sessionVersion == _sessionVersion) {
-        // Only discard a saved token when the website explicitly rejects it.
-        // Temporary network/server failures must not destroy a valid session.
         if (e is ApiException && e.statusCode == 401) {
+          // The website explicitly rejected/revoked this token. Only this
+          // server-side invalidation (or the customer's own logout) ends it.
           await api.clearToken();
+          await _cartStorage.delete(key: _userStorageKey);
+          isLoggedIn = false;
+          user = null;
+          walletData = null;
         } else {
+          // Keep the customer signed in; retry website sync later.
           accountSyncError = e.toString();
         }
-        // Keep private account data hidden until /me verifies the session.
-        isLoggedIn = false;
-        user = null;
-        walletData = null;
       }
     }
 
@@ -124,6 +135,7 @@ class AppState extends ChangeNotifier {
       );
 
       isLoggedIn = true;
+      await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
 
       // Verify the token against the live website and replace any partial
       // login payload with the canonical account profile.
@@ -131,6 +143,7 @@ class AppState extends ChangeNotifier {
         final profile = await api.me();
         if (sessionVersion != _sessionVersion) return;
         user = Map<String, dynamic>.from(profile['user'] ?? profile);
+        await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
       } catch (e) {
         // A rejected token is not a successful login. Network/server errors
         // may still allow the account to continue and refresh later.
@@ -142,6 +155,7 @@ class AppState extends ChangeNotifier {
             isLoggedIn = false;
             user = null;
             walletData = null;
+            await _cartStorage.delete(key: _userStorageKey);
           }
           throw ApiException('Login session was rejected. Please sign in again.', 401);
         }
@@ -370,6 +384,7 @@ class AppState extends ChangeNotifier {
       final profile = await api.me();
       if (sessionVersion != _sessionVersion || !isLoggedIn) return;
       user = Map<String, dynamic>.from(profile['user'] ?? profile);
+      await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
       await loadWallet();
     } catch (e) {
       if (e is ApiException && e.statusCode == 401 &&
@@ -403,6 +418,7 @@ class AppState extends ChangeNotifier {
     isLoggedIn = false;
     user = null;
     walletData = null;
+    try { await _cartStorage.delete(key: _userStorageKey); } catch (_) {}
     accountSyncError = null;
     error = null;
 
