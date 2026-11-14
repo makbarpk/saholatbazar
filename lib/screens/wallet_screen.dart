@@ -14,8 +14,11 @@ class WalletScreen extends StatefulWidget {
 
 class _WalletScreenState extends State<WalletScreen> {
   bool loading = true;
+  bool loadingMore = false;
   String? error;
   List<Map<String, dynamic>> transactions = [];
+  int page = 1;
+  int totalPages = 1;
 
   @override
   void initState() {
@@ -41,31 +44,61 @@ class _WalletScreenState extends State<WalletScreen> {
     }
   }
 
-  Future<void> load() async {
+  Future<void> load({bool nextPage = false}) async {
     final state = context.read<AppState>();
     if (!state.isLoggedIn) {
       if (mounted) setState(() => loading = false);
       return;
     }
+    if (loading || loadingMore) return;
+    if (nextPage && page >= totalPages) return;
 
     final requestedUserId = state.user?['id']?.toString();
+    final requestedPage = nextPage ? page + 1 : 1;
     setState(() {
-      loading = true;
-      error = null;
+      if (nextPage) {
+        loadingMore = true;
+      } else {
+        loading = true;
+        error = null;
+        page = 1;
+      }
     });
 
     try {
-      await state.loadWallet();
-      final result = await state.api.walletTransactions();
+      if (!nextPage) await state.loadWallet();
+      final result = await state.api.walletTransactions(
+        page: requestedPage,
+        perPage: 20,
+      );
       final rows = (result['transactions'] as List? ?? [])
           .whereType<Map>()
           .map((row) => Map<String, dynamic>.from(row))
           .toList();
-      if (mounted &&
-          context.read<AppState>().isLoggedIn &&
-          context.read<AppState>().user?['id']?.toString() == requestedUserId) {
-        setState(() => transactions = rows);
+
+      if (!mounted ||
+          !context.read<AppState>().isLoggedIn ||
+          context.read<AppState>().user?['id']?.toString() != requestedUserId) {
+        return;
       }
+
+      setState(() {
+        if (nextPage) {
+          final existingIds = transactions
+              .map((item) => item['id']?.toString())
+              .whereType<String>()
+              .toSet();
+          transactions.addAll(rows.where((item) {
+            final id = item['id']?.toString();
+            return id == null || !existingIds.contains(id);
+          }));
+        } else {
+          transactions = rows;
+        }
+        page = requestedPage;
+        totalPages = (result['total_pages'] as num?)?.toInt() ?? requestedPage;
+        error = null;
+      });
     } catch (e) {
       if (mounted &&
           context.read<AppState>().isLoggedIn &&
@@ -73,7 +106,12 @@ class _WalletScreenState extends State<WalletScreen> {
         setState(() => error = e.toString());
       }
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) {
+        setState(() {
+          loading = false;
+          loadingMore = false;
+        });
+      }
     }
   }
 
@@ -93,7 +131,7 @@ class _WalletScreenState extends State<WalletScreen> {
           actions: [
             if (context.watch<AppState>().isLoggedIn)
               IconButton(
-                onPressed: loading ? null : load,
+                onPressed: loading || loadingMore ? null : () => load(),
                 tooltip: 'Refresh wallet',
                 icon: const Icon(Icons.refresh),
               ),
@@ -133,7 +171,7 @@ class _WalletScreenState extends State<WalletScreen> {
             if (loading) {
               return const Center(child: CircularProgressIndicator());
             }
-            if (error != null) {
+            if (error != null && transactions.isEmpty) {
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
@@ -193,6 +231,12 @@ class _WalletScreenState extends State<WalletScreen> {
                       style:
                           TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                   const SizedBox(height: 8),
+                  if (error != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(error!,
+                          style: const TextStyle(color: Colors.red)),
+                    ),
                   if (transactions.isEmpty)
                     const Padding(
                       padding: EdgeInsets.symmetric(vertical: 28),
@@ -240,6 +284,19 @@ class _WalletScreenState extends State<WalletScreen> {
                         ),
                       );
                     }),
+                  if (page < totalPages)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Center(
+                        child: loadingMore
+                            ? const CircularProgressIndicator()
+                            : OutlinedButton.icon(
+                                onPressed: () => load(nextPage: true),
+                                icon: const Icon(Icons.expand_more),
+                                label: const Text('LOAD MORE TRANSACTIONS'),
+                              ),
+                      ),
+                    ),
                   const SizedBox(height: 8),
                   const Text(
                     'Wallet information is read-only. All balances and profit releases remain managed by Saholat Bazar Wallet.',
