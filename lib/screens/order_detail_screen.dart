@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../main.dart';
 
@@ -56,19 +57,24 @@ class OrderDetailScreen extends StatelessWidget {
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
     final status = order['status_label'] ?? order['status'];
-    final tracking = order['tracking'] is Map
-        ? Map<String, dynamic>.from(order['tracking'])
-        : <String, dynamic>{};
-    final trackingNumber = tracking['tracking_number'] ??
-        tracking['number'] ??
-        order['tracking_number'];
-    final trackingUrl = tracking['tracking_url'] ??
-        tracking['url'] ??
-        order['tracking_url'];
-    final courier = tracking['courier'] ??
-        tracking['provider'] ??
-        order['courier_name'] ??
-        order['tracking_provider'];
+    final rawTracking = order['tracking'];
+    final trackingParcels = rawTracking is List
+        ? rawTracking
+            .whereType<Map>()
+            .map((item) => Map<String, dynamic>.from(item))
+            .toList()
+        : rawTracking is Map
+            ? [Map<String, dynamic>.from(rawTracking)]
+            : <Map<String, dynamic>>[];
+    if (trackingParcels.isEmpty &&
+        (order['tracking_number'] != null || order['tracking_url'] != null)) {
+      trackingParcels.add({
+        'courier_name': order['courier_name'],
+        'tracking_number': order['tracking_number'],
+        'tracking_url': order['tracking_url'],
+        'tracking_status': order['tracking_status'],
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text('Order #${_value(order['number'], fallback: _value(order['id']))}')),
@@ -124,17 +130,60 @@ class OrderDetailScreen extends StatelessWidget {
             }),
           _sectionTitle('Payment'),
           _infoRow('Method', order['payment_method_title']),
-          _infoRow('Courier', courier),
-          _infoRow('Tracking number', trackingNumber),
-          _infoRow('Tracking link', trackingUrl),
-          if (_value(trackingNumber) == '—' && _value(trackingUrl) == '—')
+          if (trackingParcels.isEmpty)
             const Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
                 'Courier tracking details will appear here when the website provides them.',
                 style: TextStyle(color: Colors.black54, height: 1.4),
               ),
-            ),
+            )
+          else
+            ...trackingParcels.asMap().entries.map((entry) {
+              final parcel = entry.value;
+              final courier = parcel['courier_name'] ?? parcel['courier'];
+              final number = parcel['tracking_number'] ?? parcel['number'];
+              final url = parcel['tracking_url'] ?? parcel['url'];
+              final parcelStatus = parcel['tracking_status'] ?? parcel['status'];
+              final trackingUri = Uri.tryParse(url?.toString() ?? '');
+              final canOpen = trackingUri != null &&
+                  (trackingUri.scheme == 'https' || trackingUri.scheme == 'http');
+              return Card(
+                margin: const EdgeInsets.only(top: 8),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        trackingParcels.length > 1
+                            ? 'Parcel ${entry.key + 1}'
+                            : 'Courier Tracking',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      const SizedBox(height: 8),
+                      _infoRow('Courier', courier),
+                      _infoRow('Tracking number', number),
+                      _infoRow('Status', parcelStatus),
+                      if (canOpen)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton.icon(
+                            onPressed: () async {
+                              await launchUrl(
+                                trackingUri,
+                                mode: LaunchMode.externalApplication,
+                              );
+                            },
+                            icon: const Icon(Icons.open_in_new, size: 18),
+                            label: const Text('Track Shipment'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              );
+            }),
           _sectionTitle('Order Summary'),
           _infoRow('Order total', '${_value(order['currency'], fallback: 'PKR')} ${_value(order['total'], fallback: '0')}'),
           _infoRow('Net reseller profit', 'Rs. ${_value(order['net_reseller_profit'], fallback: '0')}'),
