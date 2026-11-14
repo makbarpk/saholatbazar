@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../main.dart';
 import '../state/app_state.dart';
@@ -13,6 +14,7 @@ class WalletScreen extends StatefulWidget {
 
 class _WalletScreenState extends State<WalletScreen> {
   bool loading = true, loadingMore = false, busy = false;
+  final ImagePicker _imagePicker = ImagePicker();
   String? error;
   List<Map<String, dynamic>> transactions = [], accounts = [], topups = [], withdrawals = [];
   Map<String, dynamic> settings = {};
@@ -153,7 +155,38 @@ class _WalletScreenState extends State<WalletScreen> {
       final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(title: Text(method['label'].toString()),content: SelectableText(accountInfo),actions:[TextButton(onPressed:()=>Navigator.pop(c,false),child:const Text('CANCEL')),FilledButton(onPressed:()=>Navigator.pop(c,true),child:const Text('I HAVE PAID'))]));
       if (ok != true || !mounted) return;
     }
-    await _action(() => context.read<AppState>().api.createWalletTopup(amount:num.parse(v['amount']!),method:v['selected']!,senderNumber:v['sender_number']!,transactionId:v['trx_id']!), 'Top-up request submitted for verification.');
+    XFile? receipt;
+    final attach = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Payment receipt'),
+        content: const Text('Kya aap payment receipt ki image attach karna chahte hain?'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('SKIP')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('ATTACH IMAGE')),
+        ],
+      ),
+    );
+    if (attach == true && mounted) {
+      try {
+        receipt = await _imagePicker.pickImage(source: ImageSource.gallery, imageQuality: 85);
+        if (receipt != null && await receipt.length() > 3 * 1024 * 1024) {
+          _message('Receipt image 3 MB se choti honi chahiye.');
+          return;
+        }
+      } catch (e) {
+        _message('Receipt select nahi ho saki: $e');
+        return;
+      }
+    }
+    if (!mounted) return;
+    await _action(() => context.read<AppState>().api.createWalletTopup(
+      amount: num.parse(v['amount']!),
+      method: v['selected']!,
+      senderNumber: v['sender_number']!,
+      transactionId: v['trx_id']!,
+      receiptPath: receipt?.path,
+    ), 'Top-up request submitted for verification.');
   }
 
   Future<void> _withdraw() async {
