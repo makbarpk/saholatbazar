@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../main.dart';
 import '../state/app_state.dart';
 import 'login_screen.dart';
+import 'order_detail_screen.dart';
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -239,7 +240,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 final payment = order['payment_method_title']?.toString() ?? '';
                 final date = _date(order['date_created']);
 
-                return Container(
+                return InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => OrderDetailScreen(order: order),
+                    ),
+                  ),
+                  child: Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
                     color: Colors.white,
@@ -308,6 +317,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         ),
                     ],
                   ),
+                ),
                 );
               },
             ),
