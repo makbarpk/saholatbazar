@@ -79,10 +79,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
   String _plainDescription() {
     final data = detail ?? {};
-    final raw = (data['description'] ??
-            data['short_description'] ??
-            widget.product.name)
-        .toString();
+    final fullDescription = data['description']?.toString().trim() ?? '';
+    final shortDescription =
+        data['short_description']?.toString().trim() ?? '';
+    final raw = fullDescription.isNotEmpty
+        ? fullDescription
+        : shortDescription.isNotEmpty
+            ? shortDescription
+            : widget.product.name;
     return raw
         .replaceAll(RegExp(r'<(br|/p|/div|/li)\s*/?>', caseSensitive: false), '\n')
         .replaceAll(RegExp(r'<[^>]*>'), ' ')
@@ -330,7 +334,9 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                           final rating = double.tryParse(
                             (detail?['store_rating'] ?? p.storeRating)?.toString() ?? '',
                           );
-                          final count = (detail?['rating_count'] as num?)?.toInt() ??
+                          final count = int.tryParse(
+                                detail?['rating_count']?.toString() ?? '',
+                              ) ??
                               p.ratingCount;
                           return Column(
                             crossAxisAlignment: CrossAxisAlignment.end,
@@ -386,7 +392,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
                             .map((e) => '${e.key}: ${e.value}')
                             .join(' · ') ??
                         'Variation';
-                    final id = (v['id'] as num).toInt();
+                    final id = int.tryParse(v['id']?.toString() ?? '') ?? 0;
                     return RadioListTile<int>(
                       value: id,
                       groupValue: variationId,
