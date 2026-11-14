@@ -237,7 +237,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
 
   void _invalidateCheckoutAttempt() {
-    _invalidateCheckoutAttempt();
+    checkoutAttemptKey = null;
+    _clearCheckoutAttempt();
   }
 
   Map<String, dynamic> get basePayload => {
