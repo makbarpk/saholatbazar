@@ -26,19 +26,27 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
     if (_refreshing) return;
     setState(() => _refreshing = true);
     try {
-      final result = await context.read<AppState>().api.orders(perPage: 100);
-      final rows = (result['orders'] as List? ?? [])
-          .whereType<Map>()
-          .map((row) => Map<String, dynamic>.from(row));
       final id = _order['id']?.toString();
       final number = _order['number']?.toString();
       Map<String, dynamic>? latest;
-      for (final row in rows) {
-        if ((id != null && row['id']?.toString() == id) ||
-            (number != null && row['number']?.toString() == number)) {
-          latest = row;
-          break;
+      // Older orders may not be included in the first 100 results.
+      for (var page = 1; page <= 10 && latest == null; page++) {
+        final result = await context.read<AppState>().api.orders(
+              page: page,
+              perPage: 100,
+            );
+        final rows = (result['orders'] as List? ?? [])
+            .whereType<Map>()
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList();
+        for (final row in rows) {
+          if ((id != null && row['id']?.toString() == id) ||
+              (number != null && row['number']?.toString() == number)) {
+            latest = row;
+            break;
+          }
         }
+        if (rows.length < 100) break;
       }
       if (mounted && latest != null) setState(() => _order = latest!);
     } catch (_) {
@@ -295,11 +303,24 @@ class _NativeTrackingScreenState extends State<_NativeTrackingScreen> {
     if (_refreshing || widget.orderId <= 0) return;
     setState(() => _refreshing = true);
     try {
-      final result = await context.read<AppState>().api.orders(perPage: 100);
-      final rows = (result['orders'] as List? ?? []).whereType<Map>();
-      for (final raw in rows) {
-        final order = Map<String, dynamic>.from(raw);
-        if (order['id']?.toString() != widget.orderId.toString()) continue;
+      Map<String, dynamic>? order;
+      // Search paginated results so older orders can refresh as well.
+      for (var page = 1; page <= 10 && order == null; page++) {
+        final result = await context.read<AppState>().api.orders(
+              page: page,
+              perPage: 100,
+            );
+        final rows = (result['orders'] as List? ?? []).whereType<Map>().toList();
+        for (final raw in rows) {
+          final candidate = Map<String, dynamic>.from(raw);
+          if (candidate['id']?.toString() == widget.orderId.toString()) {
+            order = candidate;
+            break;
+          }
+        }
+        if (rows.length < 100) break;
+      }
+      if (order != null) {
         final status = (order['status_label'] ?? order['status'])?.toString().trim();
         final rawTracking = order['tracking'];
         final parcels = rawTracking is List
@@ -327,7 +348,6 @@ class _NativeTrackingScreenState extends State<_NativeTrackingScreen> {
             if (events.isNotEmpty) _events = events;
           });
         }
-        break;
       }
     } catch (_) {
       // Keep the last known website status if the network is unavailable.
@@ -344,8 +364,19 @@ class _NativeTrackingScreenState extends State<_NativeTrackingScreen> {
     return fallback;
   }
 
+  DateTime? _parseTrackingDate(String raw) {
+    final numeric = num.tryParse(raw.trim());
+    if (numeric != null) {
+      final milliseconds = numeric.abs() < 100000000000
+          ? (numeric * 1000).round()
+          : numeric.round();
+      return DateTime.fromMillisecondsSinceEpoch(milliseconds, isUtc: true);
+    }
+    return DateTime.tryParse(raw);
+  }
+
   String _formatDate(String raw) {
-    final parsed = DateTime.tryParse(raw);
+    final parsed = _parseTrackingDate(raw);
     if (parsed == null) return raw;
     final local = parsed.toLocal();
     return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}  ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
@@ -355,8 +386,8 @@ class _NativeTrackingScreenState extends State<_NativeTrackingScreen> {
   Widget build(BuildContext context) {
     final orderedEvents = [..._events];
     orderedEvents.sort((a, b) {
-      final ad = DateTime.tryParse(_eventValue(a, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
-      final bd = DateTime.tryParse(_eventValue(b, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
+      final ad = _parseTrackingDate(_eventValue(a, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
+      final bd = _parseTrackingDate(_eventValue(b, ['date', 'datetime', 'timestamp', 'created_at', 'time']));
       if (ad == null || bd == null) return 0;
       return ad.compareTo(bd);
     });
