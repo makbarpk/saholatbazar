@@ -55,10 +55,6 @@ class OrderDetailScreen extends StatelessWidget {
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
-    final shippingLines = (order['shipping_lines'] as List? ?? [])
-        .whereType<Map>()
-        .map((line) => Map<String, dynamic>.from(line))
-        .toList();
     final status = order['status_label'] ?? order['status'];
     final tracking = order['tracking'] is Map
         ? Map<String, dynamic>.from(order['tracking'])
@@ -112,7 +108,7 @@ class OrderDetailScreen extends StatelessWidget {
             ...items.map((item) {
               final name = _value(item['name'], fallback: 'Product');
               final quantity = item['quantity'] ?? 1;
-              final total = item['total'] ?? item['subtotal'];
+              final total = item['line_total'] ?? item['total'] ?? item['subtotal'];
               return Card(
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
@@ -126,12 +122,8 @@ class OrderDetailScreen extends StatelessWidget {
                 ),
               );
             }),
-          _sectionTitle('Payment & Delivery'),
-          _infoRow('Payment', order['payment_method_title']),
-          _infoRow('Payment status', order['payment_status']),
-          if (shippingLines.isNotEmpty)
-            ...shippingLines.map((line) =>
-                _infoRow('Shipping', '${_value(line['method_title'], fallback: 'Delivery')} — Rs. ${_value(line['total'], fallback: '0')}')),
+          _sectionTitle('Payment'),
+          _infoRow('Method', order['payment_method_title']),
           _infoRow('Courier', courier),
           _infoRow('Tracking number', trackingNumber),
           _infoRow('Tracking link', trackingUrl),
@@ -144,10 +136,7 @@ class OrderDetailScreen extends StatelessWidget {
               ),
             ),
           _sectionTitle('Order Summary'),
-          _infoRow('Subtotal', order['subtotal']),
-          _infoRow('Delivery', order['shipping_total']),
-          _infoRow('Discount', order['discount_total']),
-          _infoRow('Order total', 'Rs. ${_value(order['total'], fallback: '0')}'),
+          _infoRow('Order total', '${_value(order['currency'], fallback: 'PKR')} ${_value(order['total'], fallback: '0')}'),
           _infoRow('Net reseller profit', 'Rs. ${_value(order['net_reseller_profit'], fallback: '0')}'),
         ],
       ),
