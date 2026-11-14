@@ -147,7 +147,7 @@ jobs:
           if permission not in content:
               content = content.replace(
                   '<application',
-                  '<uses-permission android:name="android.permission.INTERNET"/>\\n    <application',
+                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
                   1
               )
               path.write_text(content)
@@ -158,10 +158,7 @@ jobs:
 
       - name: Check Website HTTPS
         run: |
-          curl -f -sS -L --max-time 30 \\
-            -o /dev/null \\
-            -w "Website HTTP Status: %{http_code}\\n" \\
-            https://saholatbazar.com/wp-json/
+          curl -f -sS -L --max-time 30 -o /dev/null -w "Website HTTP Status: %{http_code}\n" https://saholatbazar.com/wp-json/
 
       - name: Install dependencies
         run: flutter pub get
