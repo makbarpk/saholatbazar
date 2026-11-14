@@ -10,7 +10,8 @@ import 'product_detail_screen.dart';
 import 'category_products_screen.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  final ValueChanged<int>? onNavigate;
+  const HomeScreen({super.key, this.onNavigate});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -38,6 +39,36 @@ class _HomeScreenState extends State<HomeScreen> {
     search.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+
+  Widget _quickAction({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 6),
+          decoration: BoxDecoration(
+            border: Border.all(color: const Color(0xFFEDE3E7)),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: brandMaroon, size: 22),
+              const SizedBox(height: 6),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -105,6 +136,33 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ],
                       ),
+                    ),
+                  ),
+                ),
+
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                    child: Row(
+                      children: [
+                        Expanded(child: _quickAction(
+                          icon: Icons.receipt_long_outlined,
+                          label: 'My Orders',
+                          onTap: () => widget.onNavigate?.call(1),
+                        )),
+                        const SizedBox(width: 9),
+                        Expanded(child: _quickAction(
+                          icon: Icons.account_balance_wallet_outlined,
+                          label: 'My Wallet',
+                          onTap: () => widget.onNavigate?.call(3),
+                        )),
+                        const SizedBox(width: 9),
+                        Expanded(child: _quickAction(
+                          icon: Icons.person_outline,
+                          label: 'My Account',
+                          onTap: () => widget.onNavigate?.call(4),
+                        )),
+                      ],
                     ),
                   ),
                 ),
