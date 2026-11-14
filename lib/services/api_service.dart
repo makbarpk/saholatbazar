@@ -413,6 +413,42 @@ class ApiService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<List<String>> pakistanCities() async {
+    final uri = Uri.parse(
+      'https://saholatbazar.com/wp-json/sbrc/v1/cities',
+    );
+
+    try {
+      final response = await _client
+          .get(uri, headers: const {'Accept': 'application/json'})
+          .timeout(const Duration(seconds: 25));
+
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw ApiException(
+          'City list request failed (HTTP ${response.statusCode}).',
+          response.statusCode,
+        );
+      }
+
+      final decoded = jsonDecode(response.body);
+      if (decoded is! List) {
+        throw ApiException('Website returned an invalid city list.');
+      }
+
+      return decoded
+          .map((value) => value.toString().trim())
+          .where((value) => value.isNotEmpty)
+          .toSet()
+          .toList();
+    } on TimeoutException {
+      throw ApiException('City list request timed out.');
+    } on http.ClientException catch (e) {
+      throw ApiException('City list connection error: ${e.message}');
+    } on FormatException {
+      throw ApiException('Website returned invalid city data.');
+    }
+  }
+
   Future<Map<String, dynamic>> preview(
     Map<String, dynamic> payload,
   ) async {
