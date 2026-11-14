@@ -83,7 +83,7 @@ class _WalletScreenState extends State<WalletScreen> {
 
   Future<Map<String, String>?> _formDialog(String title, List<_Field> fields) async {
     final controllers = <String, TextEditingController>{for (final f in fields) f.key: TextEditingController()};
-    String? selected = fields.where((f) => f.options.isNotEmpty).firstOrNull?.options.firstOrNull?['id']?.toString();
+    String? selected;\n    for (final field in fields) { if (field.options.isNotEmpty) { selected = field.options.first['id']; break; } }
     final formKey = GlobalKey<FormState>();
     final result = await showDialog<Map<String,String>>(context: context, builder: (dialogContext) => StatefulBuilder(
       builder: (context, setDialog) => AlertDialog(
