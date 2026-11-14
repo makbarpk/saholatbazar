@@ -449,12 +449,38 @@ class ApiService {
 
   Future<Map<String, dynamic>> walletSettings() async {
     final data = await _request('GET', '/wallet/settings');
-    return Map<String, dynamic>.from(data);
+    if (data is! Map) throw ApiException('Invalid wallet settings response.');
+    final root = Map<String, dynamic>.from(data);
+    final nested = root['settings'];
+    return nested is Map ? Map<String, dynamic>.from(nested) : root;
   }
 
   Future<List<dynamic>> walletAccounts() async {
     final data = await _request('GET', '/wallet/accounts');
-    return (data is Map ? data['accounts'] as List? : null) ?? [];
+    dynamic rows;
+    if (data is List) {
+      rows = data;
+    } else if (data is Map) {
+      rows = data['accounts'] ??
+          data['payout_accounts'] ??
+          data['saved_accounts'] ??
+          data['items'];
+      if (rows is Map) {
+        rows = rows['data'] ?? rows['items'] ?? rows.values.toList();
+      }
+    }
+    if (rows is! List) return <dynamic>[];
+    return rows.whereType<Map>().map((raw) {
+      final account = Map<String, dynamic>.from(raw);
+      // Accept the account key variants returned by wallet API releases.
+      account['id'] ??= account['account_id'] ?? account['payout_account_id'];
+      account['title'] ??= account['account_title'] ?? account['account_name'] ?? account['holder_name'];
+      account['number'] ??= account['account_number'] ?? account['iban'] ?? account['mobile_number'];
+      account['method'] ??= account['method_id'] ?? account['payout_method'];
+      account['method_label'] ??= account['method_name'] ?? account['payout_method_label'];
+      account['bank_name'] ??= account['bank'] ?? '';
+      return account;
+    }).toList();
   }
 
   Future<Map<String, dynamic>> saveWalletAccount({
