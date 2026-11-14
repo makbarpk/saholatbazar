@@ -15,6 +15,7 @@ class WalletScreen extends StatefulWidget {
 class _WalletScreenState extends State<WalletScreen> {
   bool loading = true;
   bool loadingMore = false;
+  bool requestInProgress = false;
   String? error;
   List<Map<String, dynamic>> transactions = [];
   int page = 1;
@@ -50,11 +51,12 @@ class _WalletScreenState extends State<WalletScreen> {
       if (mounted) setState(() => loading = false);
       return;
     }
-    if (loading || loadingMore) return;
+    if (requestInProgress) return;
     if (nextPage && page >= totalPages) return;
 
     final requestedUserId = state.user?['id']?.toString();
     final requestedPage = nextPage ? page + 1 : 1;
+    requestInProgress = true;
     setState(() {
       if (nextPage) {
         loadingMore = true;
@@ -106,6 +108,7 @@ class _WalletScreenState extends State<WalletScreen> {
         setState(() => error = e.toString());
       }
     } finally {
+      requestInProgress = false;
       if (mounted) {
         setState(() {
           loading = false;
