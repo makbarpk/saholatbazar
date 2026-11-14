@@ -347,10 +347,40 @@ class ApiService {
   }
 
   Future<List<dynamic>> categories() async {
-    // WooCommerce Store API is public and returns the full product_cat tree,
-    // including child categories (parent) and category image data.
-    final allCategories = <dynamic>[];
+    // Prefer the Saholat Mobile API category tree so the app consumes the
+    // same nested category structure prepared for dropdown navigation.
+    try {
+      final data = await _request('GET', '/reseller/categories');
+      if (data is Map && data['category_tree'] is List) {
+        final flattened = <dynamic>[];
 
+        void flatten(List<dynamic> nodes, int parentId) {
+          for (final node in nodes) {
+            if (node is! Map) continue;
+            final item = Map<String, dynamic>.from(node);
+            final children = item.remove('children');
+            item['parent'] = (item['parent'] as num?)?.toInt() ?? parentId;
+            flattened.add(item);
+            if (children is List) {
+              final id = (item['id'] as num?)?.toInt() ?? 0;
+              flatten(children, id);
+            }
+          }
+        }
+
+        flatten(data['category_tree'] as List, 0);
+        if (flattened.isNotEmpty) return flattened;
+      }
+
+      // Backward compatibility with API releases that only return a flat list.
+      final flat = data is Map ? data['categories'] : null;
+      if (flat is List && flat.isNotEmpty) return flat;
+    } catch (_) {
+      // Fall back to the public WooCommerce Store API if mobile API is older
+      // or temporarily unavailable.
+    }
+
+    final allCategories = <dynamic>[];
     try {
       for (var page = 1; page <= 20; page++) {
         final storeUri = Uri.parse(
@@ -378,21 +408,13 @@ class ApiService {
         if (decoded is! List || decoded.isEmpty) break;
 
         allCategories.addAll(decoded);
-
         if (decoded.length < 100) break;
       }
     } catch (_) {
-      // Fall back to the Saholat Bazar endpoint below.
+      // Keep an empty result; the screen already displays its retry state.
     }
 
-    if (allCategories.isNotEmpty) return allCategories;
-
-    final data = await _request(
-      'GET',
-      '/reseller/categories',
-    );
-
-    return (data is Map ? data['categories'] as List? : null) ?? [];
+    return allCategories;
   }
 
   Future<Map<String, dynamic>> product(int id) async {
