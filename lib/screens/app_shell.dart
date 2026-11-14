@@ -14,7 +14,7 @@ class AppShell extends StatefulWidget {
 }
 class _AppShellState extends State<AppShell> {
   int index = 0;
-  final pages = const [HomeScreen(), OrdersScreen(), CartScreen(), WalletScreen(), AccountScreen()];
+  late final List<Widget> pages;
   @override void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -27,7 +27,7 @@ class _AppShellState extends State<AppShell> {
     bottomNavigationBar: SafeArea(
       top: false,
       child: NavigationBar(
-        height: 68,
+        height: 70,
         backgroundColor: Colors.white,
         indicatorColor: const Color(0xFFF2E3E9),
         selectedIndex: index,
