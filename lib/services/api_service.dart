@@ -73,6 +73,8 @@ class ApiService {
             ? _client.post(requestUri, headers: headers, body: jsonEncode(body ?? {}))
             : _client.put(requestUri, headers: headers, body: jsonEncode(body ?? {}));
         response = await request.timeout(const Duration(seconds: 40));
+      } else if (method == 'DELETE') {
+        response = await _client.delete(requestUri, headers: headers).timeout(const Duration(seconds: 40));
       } else {
         throw ApiException('Unsupported request method.');
       }
@@ -419,6 +421,76 @@ class ApiService {
         'per_page': '$perPage',
       },
     );
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> walletSettings() async {
+    final data = await _request('GET', '/wallet/settings');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<List<dynamic>> walletAccounts() async {
+    final data = await _request('GET', '/wallet/accounts');
+    return (data is Map ? data['accounts'] as List? : null) ?? [];
+  }
+
+  Future<Map<String, dynamic>> saveWalletAccount({
+    required String method,
+    required String title,
+    required String number,
+    String bankName = '',
+  }) async {
+    final data = await _request('POST', '/wallet/accounts', body: {
+      'method': method,
+      'title': title.trim(),
+      'number': number.trim(),
+      'bank_name': bankName.trim(),
+    });
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> deleteWalletAccount(String accountId) async {
+    final data = await _request(
+      'DELETE',
+      '/wallet/accounts',
+      query: {'account_id': accountId},
+    );
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<List<dynamic>> walletTopups() async {
+    final data = await _request('GET', '/wallet/topups');
+    return (data is Map ? data['requests'] as List? : null) ?? [];
+  }
+
+  Future<Map<String, dynamic>> createWalletTopup({
+    required num amount,
+    required String method,
+    required String senderNumber,
+    required String transactionId,
+  }) async {
+    final data = await _request('POST', '/wallet/topups', body: {
+      'amount': amount,
+      'method': method,
+      'sender_number': senderNumber.trim(),
+      'trx_id': transactionId.trim(),
+    });
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<List<dynamic>> walletWithdrawals() async {
+    final data = await _request('GET', '/wallet/withdrawals');
+    return (data is Map ? data['requests'] as List? : null) ?? [];
+  }
+
+  Future<Map<String, dynamic>> createWalletWithdrawal({
+    required num amount,
+    required String accountId,
+  }) async {
+    final data = await _request('POST', '/wallet/withdrawals', body: {
+      'amount': amount,
+      'account_id': accountId,
+    });
     return Map<String, dynamic>.from(data);
   }
 
