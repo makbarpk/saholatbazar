@@ -104,9 +104,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          TextField(
+          TextFormField(
+            initialValue: email,
             readOnly: true,
-            controller: TextEditingController(text: email),
             decoration: const InputDecoration(
               labelText: 'Email address',
               prefixIcon: Icon(Icons.email_outlined),
