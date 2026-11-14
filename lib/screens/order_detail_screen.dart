@@ -1,11 +1,52 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../main.dart';
+import '../state/app_state.dart';
 
-class OrderDetailScreen extends StatelessWidget {
+class OrderDetailScreen extends StatefulWidget {
   final Map<String, dynamic> order;
-
   const OrderDetailScreen({super.key, required this.order});
+  @override
+  State<OrderDetailScreen> createState() => _OrderDetailScreenState();
+}
+
+class _OrderDetailScreenState extends State<OrderDetailScreen> {
+  late Map<String, dynamic> _order;
+  bool _refreshing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _order = Map<String, dynamic>.from(widget.order);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _refreshOrder());
+  }
+
+  Future<void> _refreshOrder() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      final result = await context.read<AppState>().api.orders(perPage: 100);
+      final rows = (result['orders'] as List? ?? [])
+          .whereType<Map>()
+          .map((row) => Map<String, dynamic>.from(row));
+      final id = _order['id']?.toString();
+      final number = _order['number']?.toString();
+      Map<String, dynamic>? latest;
+      for (final row in rows) {
+        if ((id != null && row['id']?.toString() == id) ||
+            (number != null && row['number']?.toString() == number)) {
+          latest = row;
+          break;
+        }
+      }
+      if (mounted && latest != null) setState(() => _order = latest!);
+    } catch (_) {
+      // Preserve the last known order while offline.
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   String _value(dynamic value, {String fallback = '—'}) {
     final text = value?.toString().trim() ?? '';
@@ -51,6 +92,7 @@ class OrderDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final order = _order;
     final items = (order['items'] as List? ?? [])
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
@@ -76,10 +118,24 @@ class OrderDetailScreen extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('Order #${_value(order['number'], fallback: _value(order['id']))}')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
+      appBar: AppBar(
+        title: Text('Order #${_value(order['number'], fallback: _value(order['id']))}'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh order and tracking',
+            onPressed: _refreshing ? null : _refreshOrder,
+            icon: _refreshing
+                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.refresh),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: _refreshOrder,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
@@ -189,7 +245,8 @@ class OrderDetailScreen extends StatelessWidget {
           _sectionTitle('Order Summary'),
           _infoRow('Order total', '${_value(order['currency'], fallback: 'PKR')} ${_value(order['total'], fallback: '0')}'),
           _infoRow('Net reseller profit', 'Rs. ${_value(order['net_reseller_profit'], fallback: '0')}'),
-        ],
+          ],
+        ),
       ),
     );
   }
