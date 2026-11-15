@@ -233,9 +233,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     .whereType<Map>()
                     .map((item) => '${item['name'] ?? 'Product'} × ${item['quantity'] ?? 1}')
                     .join('\n');
-                final status = order['status_label']?.toString() ??
-                    order['status']?.toString() ??
-                    'Received';
                 final total = order['total']?.toString() ?? '0';
                 final payment = order['payment_method_title']?.toString() ?? '';
                 final date = _date(order['date_created']);
@@ -264,17 +261,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
                             child: Text(
                               'Order #${order['number'] ?? order['id'] ?? ''}',
                               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
-                            ),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                            decoration: BoxDecoration(
-                              color: brandMaroon.withValues(alpha: .08),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              status,
-                              style: const TextStyle(color: brandMaroon, fontSize: 11, fontWeight: FontWeight.w700),
                             ),
                           ),
                         ],
