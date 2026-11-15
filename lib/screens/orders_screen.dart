@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../main.dart';
 import '../state/app_state.dart';
 import 'login_screen.dart';
 import 'order_detail_screen.dart';
@@ -99,13 +98,6 @@ class _OrdersScreenState extends State<OrdersScreen> {
         });
       }
     }
-  }
-
-  String _date(dynamic value) {
-    final parsed = DateTime.tryParse(value?.toString() ?? '');
-    if (parsed == null) return '';
-    final d = parsed.toLocal();
-    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
   }
 
   @override
