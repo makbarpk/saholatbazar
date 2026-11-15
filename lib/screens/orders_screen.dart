@@ -233,6 +233,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     .whereType<Map>()
                     .map((item) => '${item['name'] ?? 'Product'} × ${item['quantity'] ?? 1}')
                     .join('\n');
+                final total = order['total']?.toString() ?? '0';
+                final payment = order['payment_method_title']?.toString() ?? '';
                 final date = _date(order['date_created']);
 
                 return InkWell(
