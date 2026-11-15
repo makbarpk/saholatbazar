@@ -55,9 +55,11 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       // WooCommerce Store API image objects normally expose src. Mobile API
       // and variation payloads may use any of these aliases or nested maps.
       for (final key in [
-        'src', 'url', 'image_url', 'image_src', 'thumbnail',
-        'full', 'large', 'image', 'images', 'gallery',
-        'gallery_images', 'variation_images', 'variations', 'data', 'product',
+        // Prefer original/full-size media. Thumbnail aliases often point to
+        // resized copies of the same gallery item and should not be shared.
+        'src', 'url', 'image_url', 'image_src', 'full', 'large',
+        'image', 'images', 'gallery', 'gallery_images',
+        'variation_images', 'variations', 'data', 'product',
       ]) {
         if (value.containsKey(key)) {
           _collectImageUrls(value[key], urls, seen);
@@ -85,9 +87,26 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
     return urls;
   }
 
+  String _imageUrlKey(String value) {
+    final parsed = Uri.tryParse(value);
+    return parsed == null
+        ? value.trim()
+        : parsed.replace(query: '', fragment: '').toString();
+  }
+
   Future<List<String>> _shareGalleryUrls() async {
-    // Use WooCommerce's ordered gallery as the single authoritative source.
-    // Merging recursively discovered aliases can repeat the cover image.
+    // Build one ordered list: WooCommerce's main gallery first, followed by
+    // variation/colour images from the reseller product-detail response.
+    // Do not return early after the main gallery: that would omit colour photos.
+    final urls = <String>[];
+    final seen = <String>{};
+
+    void addUrl(String value) {
+      final url = value.trim();
+      if (!url.startsWith('https://') && !url.startsWith('http://')) return;
+      if (seen.add(_imageUrlKey(url))) urls.add(url);
+    }
+
     try {
       final uri = Uri.parse(
         'https://saholatbazar.com/wp-json/wc/store/v1/products/${widget.product.id}',
@@ -100,34 +119,30 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
         final decoded = jsonDecode(response.body);
         final images = decoded is Map ? decoded['images'] : null;
         if (images is List) {
-          final urls = <String>[];
-          final seen = <String>{};
           for (final image in images) {
-            if (image is! Map) continue;
-            final value = (image['src'] ?? image['url'] ?? '').toString().trim();
-            if (!value.startsWith('https://') && !value.startsWith('http://')) continue;
-            final parsed = Uri.tryParse(value);
-            final key = parsed == null
-                ? value
-                : parsed.replace(query: '', fragment: '').toString();
-            if (seen.add(key)) urls.add(value);
+            if (image is Map) {
+              addUrl((image['src'] ?? image['url'] ?? image['full'] ?? '')
+                  .toString());
+            } else if (image is String) {
+              addUrl(image);
+            }
           }
-          if (urls.isNotEmpty) return urls;
         }
       }
     } catch (_) {
-      // Fall back to the authenticated reseller API response.
+      // The reseller API response below remains the fallback/source for
+      // variation images if the public Store API is unavailable.
     }
-    return _imageUrls();
+
+    // The detail response can contain the same main gallery plus separate
+    // images nested under each colour/variation. URL-level deduplication
+    // prevents repeats without dropping distinct files that happen to have
+    // identical image bytes.
+    _collectImageUrls(detail, urls, seen);
+    _collectImageUrls(widget.product.image, urls, seen);
+    return urls;
   }
 
-  bool _sameImageBytes(List<int> first, List<int> second) {
-    if (first.length != second.length) return false;
-    for (var i = 0; i < first.length; i++) {
-      if (first[i] != second[i]) return false;
-    }
-    return true;
-  }
 
   String _shareImageFileName(String url, String fallback, Set<String> used) {
     final uri = Uri.tryParse(url);
@@ -186,7 +201,6 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       }
 
       final files = <XFile>[];
-      final downloadedImages = <List<int>>[];
       final usedFileNames = <String>{};
       for (var i = 0; i < imageUrls.length; i++) {
         try {
@@ -200,12 +214,7 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
               response.headers['content-type'] ?? 'image/jpeg';
           if (!contentType.toLowerCase().startsWith('image/')) continue;
           final bytes = response.bodyBytes;
-          if (bytes.isEmpty ||
-              downloadedImages.any((existing) =>
-                  _sameImageBytes(existing, bytes))) {
-            continue;
-          }
-          downloadedImages.add(bytes);
+          if (bytes.isEmpty) continue;
 
           final extension = contentType.toLowerCase().contains('png')
               ? 'png'
