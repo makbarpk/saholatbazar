@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../main.dart';
 import '../state/app_state.dart';
 import 'login_screen.dart';
 import 'order_detail_screen.dart';
@@ -98,6 +99,13 @@ class _OrdersScreenState extends State<OrdersScreen> {
         });
       }
     }
+  }
+
+  String _date(dynamic value) {
+    final parsed = DateTime.tryParse(value?.toString() ?? '');
+    if (parsed == null) return '';
+    final d = parsed.toLocal();
+    return '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
   }
 
   @override
@@ -221,6 +229,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 }
 
                 final order = _orders[index];
+                final items = (order['items'] as List? ?? [])
+                    .whereType<Map>()
+                    .map((item) => '${item['name'] ?? 'Product'} × ${item['quantity'] ?? 1}')
+                    .join('\n');
+                final date = _date(order['date_created']);
+
                 return InkWell(
                   borderRadius: BorderRadius.circular(16),
                   onTap: () => Navigator.push(
@@ -236,15 +250,56 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(color: const Color(0xFFEDE5E8)),
                   ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Order #${order['number'] ?? order['id'] ?? ''}',
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Order #${order['number'] ?? order['id'] ?? ''}',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
+                      if (date.isNotEmpty || payment.isNotEmpty) ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          [date, payment].where((s) => s.isNotEmpty).join(' · '),
+                          style: const TextStyle(color: Colors.black54, fontSize: 12),
+                        ),
+                      ],
+                      if (items.isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Text(items, style: const TextStyle(height: 1.5)),
+                      ],
+                      const Divider(height: 22),
+                      Row(
+                        children: [
+                          const Text('Order total', style: TextStyle(fontWeight: FontWeight.w700)),
+                          const Spacer(),
+                          Text(
+                            'Rs. $total',
+                            style: const TextStyle(color: brandMaroon, fontWeight: FontWeight.w900, fontSize: 16),
+                          ),
+                        ],
+                      ),
+                      if ((order['net_reseller_profit']?.toString() ?? '0') != '0')
+                        Padding(
+                          padding: const EdgeInsets.only(top: 5),
+                          child: Row(
+                            children: [
+                              const Text('Net reseller profit', style: TextStyle(color: Colors.black54, fontSize: 12)),
+                              const Spacer(),
+                              Text(
+                                'Rs. ${order['net_reseller_profit']}',
+                                style: const TextStyle(color: Colors.green, fontWeight: FontWeight.w700, fontSize: 12),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 );
