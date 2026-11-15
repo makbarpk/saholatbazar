@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -134,10 +135,21 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
       // variation images if the public Store API is unavailable.
     }
 
-    // The detail response can contain the same main gallery plus separate
-    // images nested under each colour/variation. URL-level deduplication
-    // prevents repeats without dropping distinct files that happen to have
-    // identical image bytes.
+    // Read the mobile API's documented payload fields explicitly:
+    // detail.gallery is a list of image URLs and each variation has an
+    // image URL in variations[].image. Keep these alongside Store API images.
+    if (detail is Map) {
+      _collectImageUrls(detail!['image'], urls, seen);
+      _collectImageUrls(detail!['gallery'], urls, seen);
+      final variations = detail!['variations'];
+      if (variations is List) {
+        for (final variation in variations) {
+          if (variation is Map) {
+            _collectImageUrls(variation['image'], urls, seen);
+          }
+        }
+      }
+    }
     _collectImageUrls(detail, urls, seen);
     _collectImageUrls(widget.product.image, urls, seen);
     return urls;
@@ -202,6 +214,12 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
 
       final files = <XFile>[];
       final usedFileNames = <String>{};
+      // Give every attachment its own real temporary file. This avoids
+      // Android share-sheet/cache collisions that can make XFile.fromData
+      // attach the same in-memory image repeatedly.
+      final shareDirectory = await Directory.systemTemp.createTemp(
+        'saholat-product-${widget.product.id}-',
+      );
       for (var i = 0; i < imageUrls.length; i++) {
         try {
           final response = await http
@@ -228,10 +246,14 @@ class _ProductDetailScreenState extends State<ProductDetailScreen> {
             'saholat-product-${widget.product.id}-${i + 1}.$extension',
             usedFileNames,
           );
-          files.add(XFile.fromData(
-            bytes,
-            name: fileName,
+          final imageFile = File(
+            '${shareDirectory.path}/${i + 1}-$fileName',
+          );
+          await imageFile.writeAsBytes(bytes, flush: true);
+          files.add(XFile(
+            imageFile.path,
             mimeType: contentType,
+            name: fileName,
           ));
         } catch (_) {
           // Skip one failed image but continue loading the rest of the gallery.
