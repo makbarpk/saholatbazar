@@ -82,10 +82,13 @@ jobs:
               print("Release signing already configured; preserving existing configuration.")
           elif gradle_file.suffix == ".kts":
               config = '''
-          val keystoreProperties = java.util.Properties()
+          import java.util.Properties
+          import java.io.FileInputStream
+
+          val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
           if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(java.io.FileInputStream(keystorePropertiesFile))
+              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
           }
 
           '''
