@@ -10,10 +10,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
       - name: Checkout code
@@ -31,47 +31,33 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generate Android Project
+      - name: Generate Android project
         run: flutter create --platforms=android .
 
-      - name: Configure permanent Android release signing
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        env:
-          ANDROID_KEYSTORE_BASE64: ${{ env.ANDROID_KEYSTORE_BASE64 }}
-          ANDROID_KEYSTORE_PASSWORD: ${{ env.ANDROID_KEYSTORE_PASSWORD }}
-          ANDROID_KEY_ALIAS: ${{ env.ANDROID_KEY_ALIAS }}
-          ANDROID_KEY_PASSWORD: ${{ env.ANDROID_KEY_PASSWORD }}
+      - name: Configure permanent Android signing
+        shell: bash
         run: |
+          set -euo pipefail
           python3 - <<'PY'
           import base64
           import os
-          import re
           from pathlib import Path
 
-          required = [
-              "ANDROID_KEYSTORE_BASE64",
-              "ANDROID_KEYSTORE_PASSWORD",
-              "ANDROID_KEY_ALIAS",
-              "ANDROID_KEY_PASSWORD",
-          ]
-          missing = [name for name in required if not os.environ.get(name)]
+          required = ["ANDROID_KEYSTORE_BASE64", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD"]
+          missing = [key for key in required if not os.environ.get(key)]
           if missing:
-              raise SystemExit(
-                  "Missing GitHub Actions secrets: " + ", ".join(missing)
-                  + ". Create one permanent Android upload keystore and add all four secrets."
-              )
+              raise SystemExit("Missing required Android signing secrets: " + ", ".join(missing))
 
           android = Path("android")
-          app_gradle = android / "app" / "build.gradle"
-          app_gradle_kts = android / "app" / "build.gradle.kts"
-          gradle_file = app_gradle if app_gradle.exists() else app_gradle_kts
+          gradle = android / "app" / "build.gradle"
+          kts = android / "app" / "build.gradle.kts"
+          gradle_file = gradle if gradle.exists() else kts
           if not gradle_file.exists():
-              raise SystemExit("Flutter Android Gradle file was not generated.")
+              raise SystemExit("Generated Android Gradle file was not found.")
 
           keystore = android / "app" / "upload-keystore.jks"
           keystore.write_bytes(base64.b64decode(os.environ["ANDROID_KEYSTORE_BASE64"]))
-          properties = android / "key.properties"
-          properties.write_text(
+          (android / "key.properties").write_text(
               "storePassword=" + os.environ["ANDROID_KEYSTORE_PASSWORD"] + "\n"
               + "keyPassword=" + os.environ["ANDROID_KEY_PASSWORD"] + "\n"
               + "keyAlias=" + os.environ["ANDROID_KEY_ALIAS"] + "\n"
@@ -79,24 +65,21 @@ jobs:
           )
 
           source = gradle_file.read_text()
-          if "signingConfigs" in source and "signingConfigs.release" in source:
-              print("Release signing already configured; preserving existing configuration.")
-          elif gradle_file.suffix == ".kts":
+          if gradle_file.suffix == ".kts":
               config = '''
           import java.util.Properties
           import java.io.FileInputStream
 
           val keystoreProperties = Properties()
           val keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(FileInputStream(keystorePropertiesFile))
-          }
+          keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 
           '''
-              source = source.replace("android {", config + "android {", 1)
-              source = source.replace(
-                  "    buildTypes {",
-                  '''    signingConfigs {
+              if "create("release")" not in source and 'create("release")' not in source:
+                  source = source.replace("android {", config + "android {", 1)
+                  source = source.replace(
+                      "    buildTypes {",
+                      '''    signingConfigs {
                   create("release") {
                       keyAlias = keystoreProperties["keyAlias"] as String
                       keyPassword = keystoreProperties["keyPassword"] as String
@@ -106,26 +89,33 @@ jobs:
               }
 
               buildTypes {''',
-                  1
+                      1
+                  )
+              source = source.replace(
+                  'signingConfig = signingConfigs.getByName("debug")',
+                  'signingConfig = signingConfigs.getByName("release")'
               )
               source = source.replace(
                   'getByName("release") {',
                   'getByName("release") {\n            signingConfig = signingConfigs.getByName("release")',
                   1
               )
+              if 'signingConfig = signingConfigs.getByName("release")' not in source:
+                  raise SystemExit("Kotlin Gradle release signing assignment is missing.")
+              if 'signingConfig = signingConfigs.getByName("debug")' in source:
+                  raise SystemExit("Kotlin Gradle still selects the debug signer.")
           else:
               config = '''
           def keystoreProperties = new Properties()
           def keystorePropertiesFile = rootProject.file("key.properties")
-          if (keystorePropertiesFile.exists()) {
-              keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-          }
+          keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
 
           '''
-              source = source.replace("android {", config + "android {", 1)
-              source = source.replace(
-                  "    buildTypes {",
-                  '''    signingConfigs {
+              if "signingConfigs {" not in source or "release {" not in source:
+                  source = source.replace("android {", config + "android {", 1)
+                  source = source.replace(
+                      "    buildTypes {",
+                      '''    signingConfigs {
                   release {
                       keyAlias keystoreProperties['keyAlias']
                       keyPassword keystoreProperties['keyPassword']
@@ -135,103 +125,64 @@ jobs:
               }
 
               buildTypes {''',
-                  1
-              )
+                      1
+                  )
+              source = source.replace("signingConfig = signingConfigs.debug", "signingConfig = signingConfigs.release")
+              source = source.replace("signingConfig signingConfigs.debug", "signingConfig signingConfigs.release")
               source = source.replace(
                   "        release {",
                   "        release {\n            signingConfig signingConfigs.release",
                   1
               )
-
-          # Override Flutter's generated debug signer, which otherwise wins
-          # when it appears later in the release build type.
-          source = source.replace(
-              'signingConfig = signingConfigs.getByName("debug")',
-              'signingConfig = signingConfigs.getByName("release")'
-          )
-          source = source.replace(
-              "signingConfig = signingConfigs.debug",
-              "signingConfig = signingConfigs.release"
-          )
-          source = source.replace(
-              "signingConfig signingConfigs.debug",
-              "signingConfig signingConfigs.release"
-          )
-
-          if gradle_file.suffix == ".kts":
-              if 'signingConfig = signingConfigs.getByName("release")' not in source:
-                  raise SystemExit("Release signing assignment is missing from Kotlin Gradle.")
-              if 'signingConfig = signingConfigs.getByName("debug")' in source:
-                  raise SystemExit("Debug signing assignment remains in Kotlin Gradle.")
-          else:
-              if "signingConfig signingConfigs.release" not in source and "signingConfig = signingConfigs.release" not in source:
-                  raise SystemExit("Release signing assignment is missing from Groovy Gradle.")
               if "signingConfigs.debug" in source:
-                  raise SystemExit("Debug signing assignment remains in Groovy Gradle.")
+                  raise SystemExit("Groovy Gradle still selects the debug signer.")
+              if "signingConfig signingConfigs.release" not in source and "signingConfig = signingConfigs.release" not in source:
+                  raise SystemExit("Groovy Gradle release signing assignment is missing.")
 
           gradle_file.write_text(source)
-          print("Permanent release signing configured; default debug signer removed.")
+          print("Permanent release keystore configured; debug signer override removed.")
           PY
 
-      - name: Ensure Android Internet Permission
+      - name: Ensure Android Internet permission
         run: |
           python3 - <<'PY'
           from pathlib import Path
-
           path = Path("android/app/src/main/AndroidManifest.xml")
           content = path.read_text()
           permission = 'android.permission.INTERNET'
           if permission not in content:
-              content = content.replace(
-                  '<application',
-                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
-                  1
-              )
+              content = content.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
               path.write_text(content)
           if permission not in path.read_text():
-              raise SystemExit("ERROR: INTERNET permission missing")
-          print("SUCCESS: INTERNET permission verified")
+              raise SystemExit("INTERNET permission is missing.")
+          print("INTERNET permission verified.")
           PY
 
-      - name: Check Website HTTPS
+      - name: Check website HTTPS
+        run: curl -f -sS -L --max-time 30 -o /dev/null https://saholatbazar.com/wp-json/
+
+      - name: Install dependencies and generate launcher icons
         run: |
-          curl -f -sS -L --max-time 30 -o /dev/null -w "Website HTTP Status: %{http_code}\n" https://saholatbazar.com/wp-json/
+          flutter pub get
+          dart run flutter_launcher_icons
 
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate Android launcher icons
-        run: dart run flutter_launcher_icons
-
-      - name: Build universal release APK without permanent signing
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        run: |
-          flutter build apk --release
-          echo "### Universal release APK size (test signing)" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs/flutter-apk -type f -name '*-release.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Build Play Store bundle and universal APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+      - name: Build signed Play Store bundle and universal APK
         run: |
           flutter build appbundle --release
           flutter build apk --release
-          echo "### Release package sizes" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs -type f -name '*.aab' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs -type f -name '*.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify APK package identity and permanent signing certificate
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+      - name: Verify APK package ID and permanent signing certificate
+        shell: bash
         run: |
           set -euo pipefail
           APK="build/app/outputs/flutter-apk/app-release.apk"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
-          test -n "$APKSIGNER" && test -n "$AAPT"
-          test -f "$APK"
+          test -n "$APKSIGNER" && test -n "$AAPT" && test -f "$APK"
 
-          PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
+          PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
           if [ "$PACKAGE" != "com.example.saholat_bazar_reseller" ]; then
-            echo "ERROR: Unexpected Android package ID: $PACKAGE"
+            echo "Unexpected package ID: $PACKAGE"
             exit 1
           fi
 
@@ -239,193 +190,24 @@ jobs:
           EXPECTED_CERT="$(keytool -exportcert -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | sha256sum | awk '{print toupper($1)}')"
           ACTUAL_CERT="$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' /tmp/apk-signature.txt | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           if [ -z "$ACTUAL_CERT" ] || [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
-            echo "ERROR: APK signer does not match the permanent keystore."
-            echo "Expected keystore SHA-256: $EXPECTED_CERT"
-            echo "Actual APK SHA-256: $ACTUAL_CERT"
+            echo "APK signing certificate does not match the permanent keystore."
+            echo "Expected: $EXPECTED_CERT"
+            echo "Actual:   $ACTUAL_CERT"
             exit 1
           fi
 
-          echo "SUCCESS: Package ID and permanent signing certificate verified."
-          echo "Package ID: $PACKAGE"
-          echo "Signing SHA-256: $ACTUAL_CERT"
+          echo "Verified package ID: $PACKAGE"
+          echo "Verified permanent signer SHA-256: $ACTUAL_CERT"
+          "$AAPT" dump badging "$APK" | grep -E "^sdkVersion:|^targetSdkVersion:" || true
 
       - name: Upload Play Store bundle
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
         uses: actions/upload-artifact@v4
         with:
           name: Saholat-Bazar-PLAY-STORE-AAB
           path: build/app/outputs/bundle/release/app-release.aab
 
-      - name: Upload single universal APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
+      - name: Upload universal signed APK
         uses: actions/upload-artifact@v4
         with:
           name: Saholat-Bazar-UNIVERSAL-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload single universal test APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saholat-Bazar-UNIVERSAL-TEST-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-,
-                  r'\\1signingConfig = signingConfigs.getByName("release")',
-                  source,
-              )
-              if "signingConfig = signingConfigs.getByName(\"release\")" not in source:
-                  raise SystemExit("Release signing assignment is missing from Kotlin Gradle.")
-              if 'signingConfig = signingConfigs.getByName("debug")' in source:
-                  raise SystemExit("Debug signing assignment remains in Kotlin Gradle.")
-          else:
-              source, replaced = re.subn(
-                  r'(?m)^(\\s*)signingConfig\\s*(?:=\\s*)?signingConfigs\\.debug\\s*
-          PY
-
-      - name: Ensure Android Internet Permission
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          path = Path("android/app/src/main/AndroidManifest.xml")
-          content = path.read_text()
-          permission = 'android.permission.INTERNET'
-          if permission not in content:
-              content = content.replace(
-                  '<application',
-                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
-                  1
-              )
-              path.write_text(content)
-          if permission not in path.read_text():
-              raise SystemExit("ERROR: INTERNET permission missing")
-          print("SUCCESS: INTERNET permission verified")
-          PY
-
-      - name: Check Website HTTPS
-        run: |
-          curl -f -sS -L --max-time 30 -o /dev/null -w "Website HTTP Status: %{http_code}\n" https://saholatbazar.com/wp-json/
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate Android launcher icons
-        run: dart run flutter_launcher_icons
-
-      - name: Build universal release APK without permanent signing
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        run: |
-          flutter build apk --release
-          echo "### Universal release APK size (test signing)" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs/flutter-apk -type f -name '*-release.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Build Play Store bundle and universal APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        run: |
-          flutter build appbundle --release
-          flutter build apk --release
-          echo "### Release package sizes" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs -type f -name '*.aab' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs -type f -name '*.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload Play Store bundle
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saholat-Bazar-PLAY-STORE-AAB
-          path: build/app/outputs/bundle/release/app-release.aab
-
-      - name: Upload single universal APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saholat-Bazar-UNIVERSAL-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload single universal test APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saholat-Bazar-UNIVERSAL-TEST-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-,
-                  r'\\1signingConfig signingConfigs.release',
-                  source,
-              )
-              if "signingConfig signingConfigs.release" not in source:
-                  raise SystemExit("Release signing assignment is missing from Groovy Gradle.")
-              if "signingConfigs.debug" in source:
-                  raise SystemExit("Debug signing assignment remains in Groovy Gradle.")
-
-          if "signingConfig" not in source:
-              raise SystemExit("Could not configure release signing in Gradle.")
-          gradle_file.write_text(source)
-          print("Permanent release signing configured; default debug signer removed.")
-          PY
-
-      - name: Ensure Android Internet Permission
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-
-          path = Path("android/app/src/main/AndroidManifest.xml")
-          content = path.read_text()
-          permission = 'android.permission.INTERNET'
-          if permission not in content:
-              content = content.replace(
-                  '<application',
-                  '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',
-                  1
-              )
-              path.write_text(content)
-          if permission not in path.read_text():
-              raise SystemExit("ERROR: INTERNET permission missing")
-          print("SUCCESS: INTERNET permission verified")
-          PY
-
-      - name: Check Website HTTPS
-        run: |
-          curl -f -sS -L --max-time 30 -o /dev/null -w "Website HTTP Status: %{http_code}\n" https://saholatbazar.com/wp-json/
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Generate Android launcher icons
-        run: dart run flutter_launcher_icons
-
-      - name: Build universal release APK without permanent signing
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        run: |
-          flutter build apk --release
-          echo "### Universal release APK size (test signing)" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs/flutter-apk -type f -name '*-release.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Build Play Store bundle and universal APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        run: |
-          flutter build appbundle --release
-          flutter build apk --release
-          echo "### Release package sizes" >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs -type f -name '*.aab' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-          find build/app/outputs -type f -name '*.apk' -printf '%f: %k KB\n' | sort >> "$GITHUB_STEP_SUMMARY"
-
-      - name: Upload Play Store bundle
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saholat-Bazar-PLAY-STORE-AAB
-          path: build/app/outputs/bundle/release/app-release.aab
-
-      - name: Upload single universal APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 != '' && env.ANDROID_KEYSTORE_PASSWORD != '' && env.ANDROID_KEY_ALIAS != '' && env.ANDROID_KEY_PASSWORD != '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saholat-Bazar-UNIVERSAL-APK
-          path: build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Upload single universal test APK
-        if: ${{ env.ANDROID_KEYSTORE_BASE64 == '' || env.ANDROID_KEYSTORE_PASSWORD == '' || env.ANDROID_KEY_ALIAS == '' || env.ANDROID_KEY_PASSWORD == '' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: Saholat-Bazar-UNIVERSAL-TEST-APK
           path: build/app/outputs/flutter-apk/app-release.apk
