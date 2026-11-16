@@ -641,10 +641,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           keyboardType: type,
           onChanged: (_) {
             _invalidateCheckoutAttempt();
-
-            if (preview != null) {
-              setState(() => preview = null);
-            }
+            setState(() {
+              if (preview != null) preview = null;
+            });
           },
           decoration: InputDecoration(
             labelText: optional ? '$label (optional)' : label,
