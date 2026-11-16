@@ -34,6 +34,30 @@ jobs:
       - name: Generate Android project
         run: flutter create --platforms=android .
 
+      - name: Set Android compile SDK to 36
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          candidates = [Path("android/app/build.gradle"), Path("android/app/build.gradle.kts")]
+          gradle_file = next((path for path in candidates if path.exists()), None)
+          if gradle_file is None:
+              raise SystemExit("Generated app Gradle file was not found.")
+
+          source = gradle_file.read_text()
+          updated, count = re.subn(
+              r"(?m)^(\\s*compileSdk(?:Version)?\\s*(?:=\\s*)?)(?:flutter\\.compileSdkVersion|[0-9]+)(\\s*(?://.*)?$)",
+              r"\\g<1>36\\g<2>",
+              source,
+          )
+          if count != 1:
+              raise SystemExit(f"Expected one app compileSdk setting, found {count}; no build started.")
+          gradle_file.write_text(updated)
+          print(f"Set {gradle_file} compileSdk to 36; targetSdk and minSdk unchanged.")
+          PY
+
       - name: Configure permanent Android signing
         shell: bash
         run: |
