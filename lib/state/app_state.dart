@@ -52,6 +52,99 @@ class AppState extends ChangeNotifier {
     }
   }
 
+
+  Future<void> _replaceCartFromServer(Map<String, dynamic> response) async {
+    final rows = response['items'];
+    if (rows is! List) return;
+    final restored = <CartItem>[];
+    for (final raw in rows) {
+      if (raw is! Map) continue;
+      final row = Map<String, dynamic>.from(raw);
+      final productId = (row['product_id'] as num?)?.toInt() ?? 0;
+      if (productId < 1) continue;
+      final product = Product.fromJson({
+        'id': productId,
+        'name': row['name'] ?? 'Product',
+        'type': row['type'] ?? 'simple',
+        'price': row['price']?.toString() ?? '0',
+        'image': row['image'] ?? '',
+        'stock_status': row['stock_status'] ?? '',
+        'sku': '',
+      });
+      final attributes = row['attributes'];
+      final variationLabel = attributes is Map
+          ? attributes.values.map((value) => value.toString()).where((value) => value.isNotEmpty).join(' / ')
+          : (row['variation_name']?.toString() ?? '');
+      restored.add(CartItem(
+        product: product,
+        variationId: (row['variation_id'] as num?)?.toInt() ?? 0,
+        variationLabel: variationLabel,
+        variationPrice: double.tryParse(row['price']?.toString() ?? ''),
+        variationStockStatus: row['stock_status']?.toString(),
+        quantity: ((row['quantity'] as num?)?.toInt() ?? 1).clamp(1, 100).toInt(),
+      ));
+    }
+    cart..clear()..addAll(restored);
+    await _persistCart();
+    notifyListeners();
+  }
+
+  Future<void> _restoreAccountCart() async {
+    if (!isLoggedIn) return;
+    final sessionVersion = _sessionVersion;
+    final saved = await api.resellerCart();
+    if (sessionVersion != _sessionVersion || !isLoggedIn) return;
+    final rows = saved['items'];
+    if (rows is List && rows.isNotEmpty) {
+      await _replaceCartFromServer(saved);
+      return;
+    }
+    final localItems = cart.toList();
+    if (localItems.isNotEmpty) {
+      for (final item in localItems) {
+        if (sessionVersion != _sessionVersion || !isLoggedIn) return;
+        await api.mutateResellerCart(
+          action: 'set_quantity',
+          productId: item.product.id,
+          variationId: item.variationId,
+          quantity: item.quantity,
+        );
+      }
+      final refreshed = await api.resellerCart();
+      if (sessionVersion == _sessionVersion && isLoggedIn) {
+        await _replaceCartFromServer(refreshed);
+      }
+    } else {
+      await _replaceCartFromServer(saved);
+    }
+  }
+
+  Future<void> _cartSyncQueue = Future<void>.value();
+
+  void _queueCartMutation({
+    required String action,
+    int productId = 0,
+    int variationId = 0,
+    int quantity = 0,
+  }) {
+    if (!isLoggedIn) return;
+    final sessionVersion = _sessionVersion;
+    _cartSyncQueue = _cartSyncQueue.then((_) async {
+      if (!isLoggedIn || sessionVersion != _sessionVersion) return;
+      try {
+        await api.mutateResellerCart(
+          action: action,
+          productId: productId,
+          variationId: variationId,
+          quantity: quantity,
+        );
+        if (sessionVersion == _sessionVersion) cartSyncError = null;
+      } catch (e) {
+        if (sessionVersion == _sessionVersion) cartSyncError = e.toString();
+      }
+    }).catchError((_) {});
+  }
+
   List<Product> products = [];
   List<Category> categories = [];
 
@@ -64,6 +157,7 @@ class AppState extends ChangeNotifier {
   Map<String, dynamic>? walletData;
   bool syncingAccount = false;
   String? accountSyncError;
+  String? cartSyncError;
 
   Future<void> restoreSession() async {
     final sessionVersion = _sessionVersion;
@@ -95,6 +189,7 @@ class AppState extends ChangeNotifier {
       if (sessionVersion != _sessionVersion) return;
       user = Map<String, dynamic>.from(result['user'] ?? result);
       await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
+      try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
       try {
         await loadWallet();
       } catch (e) {
@@ -170,7 +265,10 @@ class AppState extends ChangeNotifier {
         }
       }
 
-      if (sessionVersion == _sessionVersion) await loadStorefront();
+      if (sessionVersion == _sessionVersion) {
+        try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
+        await loadStorefront();
+      }
     } catch (e) {
       if (sessionVersion == _sessionVersion) error = e.toString();
       rethrow;
@@ -318,6 +416,7 @@ class AppState extends ChangeNotifier {
 
     notifyListeners();
     _persistCart();
+    _queueCartMutation(action: 'add', productId: product.id, variationId: variationId, quantity: 1);
     return true;
   }
 
@@ -325,6 +424,7 @@ class AppState extends ChangeNotifier {
     cart.clear();
     notifyListeners();
     _persistCart();
+    _queueCartMutation(action: 'clear');
   }
 
   bool changeQuantity(CartItem item, int delta) {
@@ -342,6 +442,11 @@ class AppState extends ChangeNotifier {
 
     notifyListeners();
     _persistCart();
+    if (item.quantity <= 0) {
+      _queueCartMutation(action: 'remove', productId: item.product.id, variationId: item.variationId);
+    } else {
+      _queueCartMutation(action: 'set_quantity', productId: item.product.id, variationId: item.variationId, quantity: item.quantity);
+    }
     return true;
   }
 
@@ -385,6 +490,7 @@ class AppState extends ChangeNotifier {
       if (sessionVersion != _sessionVersion || !isLoggedIn) return;
       user = Map<String, dynamic>.from(profile['user'] ?? profile);
       await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
+      try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
       await loadWallet();
     } catch (e) {
       if (e is ApiException && e.statusCode == 401 &&
