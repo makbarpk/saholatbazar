@@ -53,6 +53,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       payment == 'sm_pickup' ||
       (isBankTransfer && bankOption == 'pickup');
 
+  bool get canAddProfit {
+    final allowed = checkoutSettings?['payment_methods_allowed_for_profit'];
+    return payment == 'cod' && allowed is List &&
+        allowed.map((value) => value.toString()).contains('cod');
+  }
+
   String get selectedPaymentTitle {
     if (payment == 'cod') return 'Cash on Delivery';
     if (payment == 'sm_pickup') return 'Shop Pickup';
@@ -257,8 +263,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             .cart
             .map((e) => e.toOrderJson())
             .toList(),
-        'total_profit':
-            payment == 'cod' ? (double.tryParse(profit.text) ?? 0) : 0,
+        'total_profit': canAddProfit ? (double.tryParse(profit.text) ?? 0) : 0,
         'payment_method': payment,
         'bank_option': bankOption,
         'customer_name': name.text.trim(),
@@ -346,7 +351,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
-    if (payment == 'cod' &&
+    if (canAddProfit &&
         (double.tryParse(profit.text) ?? -1) < 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -375,8 +380,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     final confirmationText = payment == 'cod'
         ? 'Customer payable: Rs. ${preview?['customer_total_before_tax'] ?? 'Please confirm'}\n'
-            'Reseller net profit: Rs. ${preview?['net_reseller_profit'] ?? 'Please confirm'}\n\n'
-            'The website will calculate final taxes and totals.'
+            'Reseller net profit: Rs. ${preview?['net_reseller_profit'] ?? 'Please confirm'}\n'
+            '${(double.tryParse(preview?['cod_deducted_from_wallet']?.toString() ?? '0') ?? 0) > 0 ? 'COD charge from your wallet: Rs. ${preview?['cod_deducted_from_wallet']}\n' : ''}\n'
+            'Final totals and tax are calculated by Saholat Bazar Systems.'
         : 'Payment: $selectedPaymentTitle'
             '${isBankTransfer ? '\nOption: ${bankOption == 'pickup' ? bankPickupLabel : bankDeliveryLabel}' : ''}'
             '\n\nSubmit this order using the existing website checkout rules?';
@@ -732,11 +738,17 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    field(
-                      'Profit for the complete order (Rs.)',
-                      profit,
-                      type: TextInputType.number,
-                    ),
+                    if (canAddProfit)
+                      field(
+                        'Profit for the complete order (Rs.)',
+                        profit,
+                        type: TextInputType.number,
+                      )
+                    else
+                      const Text(
+                        'The website checkout settings do not allow reseller profit for this payment method.',
+                        style: TextStyle(color: Colors.black54),
+                      ),
                     OutlinedButton.icon(
                       onPressed: submitting ? null : refreshPreview,
                       icon: const Icon(Icons.calculate_outlined),
@@ -770,7 +782,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               preview!['total_order_profit'],
                             ),
                             _row(
-                              'Tax / COD deduction from profit (${preview!['cod_rate_percent'] ?? '0'}%)',
+                              'COD charge deducted from profit (${preview!['cod_rate_percent'] ?? '0'}%)',
                               preview!['cod_deducted_from_profit'],
                             ),
                             const Divider(),
@@ -785,6 +797,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               bold: true,
                               color: Colors.green,
                             ),
+                            if ((double.tryParse(preview!['cod_deducted_from_wallet']?.toString() ?? '0') ?? 0) > 0)
+                              _row(
+                                'COD charge deducted from wallet',
+                                preview!['cod_deducted_from_wallet'],
+                              ),
                             Text(
                               preview!['tax_note']?.toString() ??
                                   'Final tax is calculated by WooCommerce.',
