@@ -171,7 +171,7 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
                 return DropdownMenuItem<Category>(
                   value: category,
                   child: Text(
-                    category.id == rootCategoryId ? category.name : '   ↳ ${category.name}',
+                    category.id == _selectedCategory.id ? category.name : '   ↳ ${category.name}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
