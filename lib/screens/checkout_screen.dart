@@ -41,6 +41,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String get _checkoutAttemptStorageKey =>
       'sb_reseller_checkout_attempt_${context.read<AppState>().user?['id'] ?? 'unknown'}';
 
+  String get _checkoutSlipStorageKey =>
+      'sb_reseller_checkout_slip_${context.read<AppState>().user?['id'] ?? 'unknown'}';
+
   final FlutterSecureStorage _checkoutStorage =
       const FlutterSecureStorage();
 
@@ -181,6 +184,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _restoreCheckoutAttempt() async {
     try {
+      final savedSlip = await _checkoutStorage.read(key: _checkoutSlipStorageKey);
+      if (savedSlip != null && savedSlip.isNotEmpty && mounted) {
+        paymentSlipName = savedSlip;
+        setState(() {});
+      }
       final raw = await _checkoutStorage.read(
         key: _checkoutAttemptStorageKey,
       );
@@ -307,6 +315,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       setState(() {
         paymentSlipName = result['name']?.toString() ?? picked.files.single.name;
       });
+      await _checkoutStorage.write(
+        key: _checkoutSlipStorageKey,
+        value: paymentSlipName!,
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Payment slip uploaded securely.')),
       );
@@ -483,6 +495,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
       checkoutAttemptKey = null;
       await _clearCheckoutAttempt();
+      await _checkoutStorage.delete(key: _checkoutSlipStorageKey);
+      paymentSlipName = null;
 
       final needsReview =
           result['success'] == false && result['order_created'] == true;
