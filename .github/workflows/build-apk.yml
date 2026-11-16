@@ -143,11 +143,34 @@ jobs:
                   1
               )
 
-          # Flutter's generated release block may still assign the debug key
-          # after our release assignment. Replace that default explicitly.
+          # Override Flutter's generated debug signer, which otherwise wins
+          # when it appears later in the release build type.
+          source = source.replace(
+              'signingConfig = signingConfigs.getByName("debug")',
+              'signingConfig = signingConfigs.getByName("release")'
+          )
+          source = source.replace(
+              "signingConfig = signingConfigs.debug",
+              "signingConfig = signingConfigs.release"
+          )
+          source = source.replace(
+              "signingConfig signingConfigs.debug",
+              "signingConfig signingConfigs.release"
+          )
+
           if gradle_file.suffix == ".kts":
-              source, replaced = re.subn(
-                  r'(?m)^(\\s*)signingConfig\\s*=\\s*signingConfigs\\.getByName\\(["\\']debug["\\']\\)\\s*
+              if 'signingConfig = signingConfigs.getByName("release")' not in source:
+                  raise SystemExit("Release signing assignment is missing from Kotlin Gradle.")
+              if 'signingConfig = signingConfigs.getByName("debug")' in source:
+                  raise SystemExit("Debug signing assignment remains in Kotlin Gradle.")
+          else:
+              if "signingConfig signingConfigs.release" not in source and "signingConfig = signingConfigs.release" not in source:
+                  raise SystemExit("Release signing assignment is missing from Groovy Gradle.")
+              if "signingConfigs.debug" in source:
+                  raise SystemExit("Debug signing assignment remains in Groovy Gradle.")
+
+          gradle_file.write_text(source)
+          print("Permanent release signing configured; default debug signer removed.")
           PY
 
       - name: Ensure Android Internet Permission
