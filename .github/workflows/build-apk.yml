@@ -75,7 +75,7 @@ jobs:
           keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 
           '''
-              if "create("release")" not in source and 'create("release")' not in source:
+              if 'create("release")' not in source:
                   source = source.replace("android {", config + "android {", 1)
                   source = source.replace(
                       "    buildTypes {",
