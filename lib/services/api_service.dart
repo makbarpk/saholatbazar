@@ -653,6 +653,41 @@ class ApiService {
     }
   }
 
+  Future<Map<String, dynamic>> uploadCheckoutSlip(String path) async {
+    final request = http.MultipartRequest(
+      'POST',
+      Uri.parse('$baseUrl/reseller/checkout/slip'),
+    );
+    request.headers['Accept'] = 'application/json';
+    final savedToken = await token;
+    if (savedToken != null && savedToken.isNotEmpty) {
+      request.headers['Authorization'] = 'Bearer $savedToken';
+    }
+    request.files.add(await http.MultipartFile.fromPath('slip', path));
+    late http.StreamedResponse streamed;
+    try {
+      streamed = await _client.send(request).timeout(const Duration(seconds: 40));
+    } on TimeoutException {
+      throw ApiException('Payment-slip upload timed out. Please try again.');
+    } on http.ClientException catch (e) {
+      throw ApiException('Payment-slip upload connection error: ${e.message}');
+    }
+    final response = await http.Response.fromStream(streamed).timeout(const Duration(seconds: 40));
+    dynamic data;
+    try {
+      data = jsonDecode(response.body);
+    } catch (_) {
+      throw ApiException('Website returned an invalid payment-slip response.');
+    }
+    if (response.statusCode < 200 || response.statusCode >= 300 ||
+        (data is Map && data['success'] == false)) {
+      final message = data is Map ? data['message']?.toString() : null;
+      throw ApiException(message ?? 'Payment-slip upload failed (HTTP ${response.statusCode}).', response.statusCode);
+    }
+    if (data is! Map) throw ApiException('Invalid payment-slip upload response.');
+    return Map<String, dynamic>.from(data);
+  }
+
   Future<Map<String, dynamic>> preview(
     Map<String, dynamic> payload,
   ) async {
