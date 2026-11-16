@@ -430,9 +430,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     }
 
     final advanceAmount = payment == 'cod' ? (double.tryParse(advance.text) ?? 0) : 0;
-    if (advanceAmount > 0 && paymentSlipName == null) {
+    if ((advanceAmount > 0 || isBankTransfer) && paymentSlipName == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Upload the bank-transfer payment slip for your advance.')),
+        SnackBar(content: Text(isBankTransfer
+            ? 'Upload the bank-transfer payment slip before placing this order.'
+            : 'Upload the bank-transfer payment slip for your advance.')),
       );
       return;
     }
@@ -766,6 +768,26 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                     }),
                   ],
                   if (isBankTransfer) ...[
+                    const SizedBox(height: 4),
+                    OutlinedButton.icon(
+                      onPressed: uploadingSlip || submitting ? null : _uploadPaymentSlip,
+                      icon: uploadingSlip
+                          ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Icon(Icons.upload_file),
+                      label: Text(uploadingSlip ? 'Uploading payment slip...' : 'Upload bank transfer payment slip'),
+                    ),
+                    if (paymentSlipName != null)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.verified_outlined, color: Colors.green),
+                        title: Text(paymentSlipName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                        subtitle: const Text('Admin approval is required before the order is released'),
+                      ),
+                    const Text(
+                      'Bank transfer orders remain On hold until the payment slip is verified.',
+                      style: TextStyle(fontSize: 12, color: Colors.black54),
+                    ),
                     const SizedBox(height: 4),
                     const Text(
                       'Choose bank transfer fulfilment',
