@@ -16,7 +16,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool obscure = true;
   @override void dispose() { email.dispose(); password.dispose(); super.dispose(); }
   Future<void> submit() async {
-    if (email.text.trim().isEmpty || password.text.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter your email and password.'))); return; }
+    if (email.text.trim().isEmpty || password.text.isEmpty) { ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter your username/email and password.'))); return; }
     try { await context.read<AppState>().login(email.text.trim(), password.text); if (mounted) Navigator.of(context).pop(true); }
     catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString()))); }
   }
@@ -73,10 +73,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 22),
                     TextField(
                       controller: email,
-                      keyboardType: TextInputType.emailAddress,
+                      keyboardType: TextInputType.text,
+                      autocorrect: false,
                       decoration: const InputDecoration(
-                        labelText: 'Email address',
-                        prefixIcon: Icon(Icons.email_outlined),
+                        labelText: 'Username or email address',
+                        prefixIcon: Icon(Icons.person_outline),
                       ),
                     ),
                     const SizedBox(height: 14),
