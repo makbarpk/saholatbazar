@@ -153,13 +153,13 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> login(
-    String email,
+    String identifier,
     String password,
   ) async {
-    final cleanEmail = email.trim();
+    final cleanIdentifier = identifier.trim();
 
-    if (cleanEmail.isEmpty || password.isEmpty) {
-      throw ApiException('Enter email and password.');
+    if (cleanIdentifier.isEmpty || password.isEmpty) {
+      throw ApiException('Enter username/email and password.');
     }
 
     final data = await _request(
@@ -168,7 +168,7 @@ class ApiService {
       auth: false,
       body: {
         'account_type': 'reseller',
-        'email': cleanEmail,
+        'identifier': cleanIdentifier,
         'password': password,
       },
     );
@@ -583,6 +583,28 @@ class ApiService {
       'amount': amount,
       'account_id': accountId,
     });
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> resellerCart() async {
+    final data = await _request('GET', '/reseller/cart');
+    if (data is! Map) throw ApiException('Invalid saved cart response.');
+    return Map<String, dynamic>.from(data);
+  }
+
+  Future<Map<String, dynamic>> mutateResellerCart({
+    required String action,
+    int productId = 0,
+    int variationId = 0,
+    int quantity = 0,
+  }) async {
+    final data = await _request('POST', '/reseller/cart', body: {
+      'action': action,
+      if (productId > 0) 'product_id': productId,
+      if (variationId > 0) 'variation_id': variationId,
+      if (quantity > 0) 'quantity': quantity,
+    });
+    if (data is! Map) throw ApiException('Invalid cart update response.');
     return Map<String, dynamic>.from(data);
   }
 
