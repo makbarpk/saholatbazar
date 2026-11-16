@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../main.dart';
@@ -25,11 +26,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   final city = TextEditingController();
   final note = TextEditingController();
   final profit = TextEditingController(text: '0');
+  final advance = TextEditingController(text: '0');
   final coupon = TextEditingController();
 
   bool saveCustomer = true;
   bool loadingSettings = true;
   bool submitting = false;
+  bool uploadingSlip = false;
+  String? paymentSlipName;
   String payment = 'cod';
   String bankOption = 'delivery';
   String? checkoutAttemptKey;
@@ -126,6 +130,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       city,
       note,
       profit,
+      advance,
       coupon,
     ]) {
       controller.dispose();
@@ -200,6 +205,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       city.text = draft['city']?.toString() ?? '';
       note.text = draft['order_note']?.toString() ?? '';
       profit.text = draft['total_profit']?.toString() ?? '0';
+      advance.text = draft['advance_payment']?.toString() ?? '0';
 
       final coupons = draft['coupons'];
       coupon.text = coupons is List && coupons.isNotEmpty
@@ -264,6 +270,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
             .map((e) => e.toOrderJson())
             .toList(),
         'total_profit': canAddProfit ? (double.tryParse(profit.text) ?? 0) : 0,
+        'advance_payment': payment == 'cod' ? (double.tryParse(advance.text) ?? 0) : 0,
         'payment_method': payment,
         'bank_option': bankOption,
         'customer_name': name.text.trim(),
@@ -276,6 +283,43 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         if (coupon.text.trim().isNotEmpty)
           'coupons': [coupon.text.trim()],
       };
+
+  Future<void> _uploadPaymentSlip() async {
+    if (uploadingSlip || submitting) return;
+    final picked = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+      allowMultiple: false,
+      withData: false,
+    );
+    if (picked == null || picked.files.isEmpty) return;
+    final path = picked.files.single.path;
+    if (path == null || path.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not read the selected file.')),
+      );
+      return;
+    }
+    setState(() => uploadingSlip = true);
+    try {
+      final result = await context.read<AppState>().api.uploadCheckoutSlip(path);
+      if (!mounted) return;
+      setState(() {
+        paymentSlipName = result['name']?.toString() ?? picked.files.single.name;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Payment slip uploaded securely.')),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString())),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => uploadingSlip = false);
+    }
+  }
 
   Future<void> refreshPreview() async {
     if (payment != 'cod') {
@@ -373,6 +417,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       return;
     }
 
+    final advanceAmount = payment == 'cod' ? (double.tryParse(advance.text) ?? 0) : 0;
+    if (advanceAmount > 0 && paymentSlipName == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Upload the bank-transfer payment slip for your advance.')),
+      );
+      return;
+    }
+
     if (payment == 'cod' && preview == null) {
       await refreshPreview();
       if (preview == null || !mounted) return;
@@ -380,6 +432,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
     final confirmationText = payment == 'cod'
         ? 'Customer payable: Rs. ${preview?['customer_total_before_tax'] ?? 'Please confirm'}\n'
+            'Advance by bank transfer: Rs. ${preview?['advance_payment'] ?? '0'}\n'
+            'Courier COD balance: Rs. ${preview?['cod_due_after_advance'] ?? preview?['customer_total_before_tax'] ?? 'Please confirm'}\n'
             'Reseller net profit: Rs. ${preview?['net_reseller_profit'] ?? 'Please confirm'}\n'
             '${(double.tryParse(preview?['cod_deducted_from_wallet']?.toString() ?? '0') ?? 0) > 0 ? 'COD charge from your wallet: Rs. ${preview?['cod_deducted_from_wallet']}\n' : ''}\n'
             'Final totals and tax are calculated by Saholat Bazar Systems.'
@@ -437,6 +491,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           'Order #${order['number'] ?? order['id'] ?? ''}\n'
           'Status: ${order['status'] ?? 'received'}\n'
           'Customer payable: Rs. ${order['customer_payable_total'] ?? order['total'] ?? ''}\n'
+          'Advance paid: Rs. ${order['advance_paid'] ?? '0'}\n'
+          'Courier COD balance: Rs. ${order['cod_due'] ?? order['customer_payable_total'] ?? ''}\n'
+          'Payment slip: ${order['payment_slip_status'] ?? 'not_required'}\n'
           'Net reseller profit: Rs. ${order['net_reseller_profit'] ?? '0'}'
           '${needsReview ? '\n\n${result['message'] ?? 'The order was created. Please check its status before taking any further action.'}' : ''}';
 
@@ -749,6 +806,36 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                         'The website checkout settings do not allow reseller profit for this payment method.',
                         style: TextStyle(color: Colors.black54),
                       ),
+                    field(
+                      'Advance payment (Rs.)',
+                      advance,
+                      type: TextInputType.number,
+                      optional: true,
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        'Optional: customer pays this amount now by bank transfer. It is deducted from the courier COD balance. An advance must be less than the order total.',
+                        style: TextStyle(fontSize: 12, color: Colors.black54),
+                      ),
+                    ),
+                    if ((double.tryParse(advance.text) ?? 0) > 0) ...[
+                      OutlinedButton.icon(
+                        onPressed: uploadingSlip || submitting ? null : _uploadPaymentSlip,
+                        icon: uploadingSlip
+                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Icon(Icons.upload_file),
+                        label: Text(uploadingSlip ? 'Uploading payment slip...' : 'Upload advance payment slip'),
+                      ),
+                      if (paymentSlipName != null)
+                        ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.verified_outlined, color: Colors.green),
+                          title: Text(paymentSlipName!, maxLines: 1, overflow: TextOverflow.ellipsis),
+                          subtitle: const Text('Uploaded securely; admin approval is required'),
+                        ),
+                    ],
                     OutlinedButton.icon(
                       onPressed: submitting ? null : refreshPreview,
                       icon: const Icon(Icons.calculate_outlined),
@@ -785,6 +872,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                               'COD charge deducted from profit (${preview!['cod_rate_percent'] ?? '0'}%)',
                               preview!['cod_deducted_from_profit'],
                             ),
+                            if ((double.tryParse(preview!['advance_payment']?.toString() ?? '0') ?? 0) > 0) ...[
+                              _row('Advance paid by bank transfer', preview!['advance_payment']),
+                              _row('To pay on delivery (COD)', preview!['cod_due_after_advance'], bold: true),
+                            ],
                             const Divider(),
                             _row(
                               'Customer pays',
