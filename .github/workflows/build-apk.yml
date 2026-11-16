@@ -61,7 +61,7 @@ jobs:
               "storePassword=" + os.environ["ANDROID_KEYSTORE_PASSWORD"] + "\n"
               + "keyPassword=" + os.environ["ANDROID_KEY_PASSWORD"] + "\n"
               + "keyAlias=" + os.environ["ANDROID_KEY_ALIAS"] + "\n"
-              + "storeFile=app/upload-keystore.jks\n"
+              + "storeFile=upload-keystore.jks\n"
           )
 
           source = gradle_file.read_text()
