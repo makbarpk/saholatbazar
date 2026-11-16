@@ -10,10 +10,10 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     env:
-      ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-      ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-      ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
-      ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
     steps:
       - name: Checkout code
@@ -143,6 +143,24 @@ jobs:
           print("Permanent release keystore configured; debug signer override removed.")
           PY
 
+      - name: Diagnose permanent keystore credentials safely
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +x
+          KEYSTORE="android/app/upload-keystore.jks"
+          if ! keytool -list -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore password or key alias is incorrect. Check ANDROID_KEYSTORE_PASSWORD and ANDROID_KEY_ALIAS in GitHub Actions secrets."
+            exit 1
+          fi
+          echo "Keystore password and alias verified."
+          if ! keytool -certreq -keystore "$KEYSTORE" -storepass "$ANDROID_KEYSTORE_PASSWORD" -keypass "$ANDROID_KEY_PASSWORD" -alias "$ANDROID_KEY_ALIAS" -file /tmp/saholat-keystore-check.csr >/dev/null 2>&1; then
+            echo "::error::Private-key password is incorrect for the selected alias. Check ANDROID_KEY_PASSWORD in GitHub Actions secrets."
+            exit 1
+          fi
+          rm -f /tmp/saholat-keystore-check.csr
+          echo "Private-key password verified. No signing credentials were printed."
+
       - name: Ensure Android Internet permission
         run: |
           python3 - <<'PY'
@@ -180,7 +198,7 @@ jobs:
           AAPT="$(find "$ANDROID_HOME/build-tools" -type f -name aapt | sort -V | tail -n 1)"
           test -n "$APKSIGNER" && test -n "$AAPT" && test -f "$APK"
 
-          PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p" | head -n 1)"
+          PACKAGE="$("$AAPT" dump badging "$APK" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -n 1)"
           if [ "$PACKAGE" != "com.example.saholat_bazar_reseller" ]; then
             echo "Unexpected package ID: $PACKAGE"
             exit 1
