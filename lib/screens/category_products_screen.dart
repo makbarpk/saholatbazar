@@ -136,22 +136,21 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
   @override
   Widget build(BuildContext context) {
     final allCategories = context.watch<AppState>().categories;
-    // Keep the dropdown focused on this main category and its direct
-    // subcategories instead of showing unrelated categories from the store.
-    final rootCategoryId =
-        _selectedCategory.parent == 0 ? _selectedCategory.id : _selectedCategory.parent;
-    final rootCategory = allCategories.where((item) => item.id == rootCategoryId);
-    final subcategories = allCategories
-        .where((item) => item.parent == rootCategoryId)
+    // Show the selected category's immediate parent and its own children.
+    // Recalculate this at every navigation level so nested subcategories
+    // remain available all the way down the category tree.
+    final parentCategory = allCategories
+        .where((item) => item.id == _selectedCategory.parent)
+        .toList();
+    final childCategories = allCategories
+        .where((item) => item.parent == _selectedCategory.id)
         .toList()
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final categories = <Category>[
-      if (rootCategory.isNotEmpty) rootCategory.first else widget.category,
-      ...subcategories,
+      if (parentCategory.isNotEmpty) parentCategory.first,
+      _selectedCategory,
+      ...childCategories,
     ];
-    if (!categories.any((item) => item.id == _selectedCategory.id)) {
-      categories.add(_selectedCategory);
-    }
 
     return Scaffold(
       appBar: AppBar(title: Text(_selectedCategory.name)),
@@ -163,7 +162,7 @@ class _CategoryProductsScreenState extends State<CategoryProductsScreen> {
               value: _selectedCategory,
               isExpanded: true,
               decoration: const InputDecoration(
-                labelText: 'Select a subcategory',
+                labelText: 'Browse categories',
                 prefixIcon: Icon(Icons.category_outlined),
                 border: OutlineInputBorder(),
               ),
