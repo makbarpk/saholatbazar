@@ -253,11 +253,17 @@ jobs:
           fi
 
           "$APKSIGNER" verify --verbose --print-certs "$APK" | tee /tmp/apk-signature.txt
-          EXPECTED_CERT="$(keytool -exportcert -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | sha256sum | awk '{print toupper($1)}')"
+          # Permanent signing identity pin: do not change this fingerprint for routine releases.
+          PINNED_CERT="317D055C247EE86AB356FADB90A7347B41FDE5778D7A78D3C3F6503B60BA3368"
+          KEY_CERT="$(keytool -exportcert -keystore android/app/upload-keystore.jks -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | sha256sum | awk '{print toupper($1)}')"
+          if [ "$KEY_CERT" != "$PINNED_CERT" ]; then
+            echo "::error::Configured GitHub signing key is NOT the permanent Saholat Bazar release key. Do not replace the signing secrets."
+            exit 1
+          fi
           ACTUAL_CERT="$(sed -n 's/^V2 Signer: certificate SHA-256 digest: //p' /tmp/apk-signature.txt | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          if [ -z "$ACTUAL_CERT" ] || [ "$ACTUAL_CERT" != "$EXPECTED_CERT" ]; then
+          if [ -z "$ACTUAL_CERT" ] || [ "$ACTUAL_CERT" != "$PINNED_CERT" ]; then
             echo "APK signing certificate does not match the permanent keystore."
-            echo "Expected: $EXPECTED_CERT"
+            echo "Expected: $PINNED_CERT"
             echo "Actual:   $ACTUAL_CERT"
             exit 1
           fi
