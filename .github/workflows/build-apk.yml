@@ -206,6 +206,29 @@ jobs:
       - name: Install dependencies and generate launcher icons
         run: |
           flutter pub get
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+
+          cache = Path.home() / ".pub-cache" / "hosted" / "pub.dev"
+          if not cache.exists():
+              raise SystemExit("Pub package cache was not found.")
+
+          patched = []
+          for gradle_file in cache.glob("*/android/build.gradle*"):
+              source = gradle_file.read_text()
+              updated, count = re.subn(
+                  r"(?m)^(\s*compileSdk(?:Version)?\s*(?:=\s*)?)(?:flutter\.compileSdkVersion|[0-9]+)(\s*(?://.*)?$)",
+                  r"\g<1>36\g<2>",
+                  source,
+              )
+              if count:
+                  gradle_file.write_text(updated)
+                  patched.append(str(gradle_file))
+
+          print(f"Updated Android plugin compileSdk to 36 in {len(patched)} Gradle file(s).")
+          for path in patched:
+              print(path)
           dart run flutter_launcher_icons
 
       - name: Build signed Play Store bundle and universal APK
