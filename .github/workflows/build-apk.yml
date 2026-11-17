@@ -229,6 +229,7 @@ jobs:
           print(f"Updated Android plugin compileSdk to 36 in {len(patched)} Gradle file(s).")
           for path in patched:
               print(path)
+          PY
           dart run flutter_launcher_icons
 
       - name: Build signed Play Store bundle and universal APK
