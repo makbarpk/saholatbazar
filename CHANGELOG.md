@@ -1,3 +1,9 @@
+## 1.3.118 / Phase 1 app integration update
+* Reseller Dashboard: add server-filtered date range using Mobile API dashboard date parameters; reject invalid date ranges in the UI.
+* Reseller Dashboard: show Systems reseller order-stage counts as selectable filters while retaining the full stage dropdown and pagination.
+* Keep reseller login, persistent cart, checkout, wallet, reseller orders, courier tracking and reseller support on the canonical Saholat Mobile API and existing Systems modules. Server remains authoritative for totals and wallet credits.
+* Phase boundary: vendor product, shipment and vendor-support routes in Mobile API 0.7.8 remain Seller Center / Phase 2 features and are not exposed in the Phase 1 reseller app.
+
 # Changelog
 
 ## 1.3.1
