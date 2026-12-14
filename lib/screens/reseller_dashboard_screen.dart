@@ -14,6 +14,8 @@ class _ResellerDashboardScreenState extends State<ResellerDashboardScreen> {
   bool _loading = true;
   String? _error;
   String _stage = '';
+  DateTime? _fromDate;
+  DateTime? _toDate;
   int _page = 1;
   int _totalPages = 1;
 
@@ -36,6 +38,7 @@ class _ResellerDashboardScreenState extends State<ResellerDashboardScreen> {
     try {
       final result = await context.read<AppState>().api.resellerDashboard(
         page: page, perPage: 20, stage: _stage,
+        from: _dateKey(_fromDate), to: _dateKey(_toDate),
       );
       if (!mounted) return;
       setState(() {
@@ -48,6 +51,39 @@ class _ResellerDashboardScreenState extends State<ResellerDashboardScreen> {
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  String _dateKey(DateTime? value) {
+    if (value == null) return '';
+    final month = value.month.toString().padLeft(2, '0');
+    final day = value.day.toString().padLeft(2, '0');
+    return '${value.year}-$month-$day';
+  }
+
+  String _dateLabel(DateTime? value) => value == null
+      ? 'Any date'
+      : '${value.day.toString().padLeft(2, '0')}/${value.month.toString().padLeft(2, '0')}/${value.year}';
+
+  Future<void> _pickDate({required bool from}) async {
+    final current = from ? _fromDate : _toDate;
+    final initial = current ?? (from ? _toDate : _fromDate) ?? DateTime.now();
+    final picked = await showDatePicker(context: context, initialDate: initial, firstDate: DateTime(2020), lastDate: DateTime.now());
+    if (picked == null || !mounted) return;
+    if (from && _toDate != null && picked.isAfter(_toDate!)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Start date cannot be after end date.')));
+      return;
+    }
+    if (!from && _fromDate != null && picked.isBefore(_fromDate!)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('End date cannot be before start date.')));
+      return;
+    }
+    setState(() { if (from) { _fromDate = picked; } else { _toDate = picked; } });
+    await _load();
+  }
+
+  Future<void> _clearDateFilter() async {
+    setState(() { _fromDate = null; _toDate = null; });
+    await _load();
   }
 
   String _money(dynamic value) {
@@ -111,14 +147,32 @@ class _ResellerDashboardScreenState extends State<ResellerDashboardScreen> {
                     _metric('Total net profit', summary['net'] ?? 0, Icons.payments_outlined),
                   ]),
                 const SizedBox(height: 12),
+                const Text('Filter by date', style: TextStyle(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: OutlinedButton.icon(onPressed: _loading ? null : () => _pickDate(from: true), icon: const Icon(Icons.calendar_today_outlined, size: 17), label: Text('From: ${_dateLabel(_fromDate)}', overflow: TextOverflow.ellipsis))),
+                  const SizedBox(width: 8),
+                  Expanded(child: OutlinedButton.icon(onPressed: _loading ? null : () => _pickDate(from: false), icon: const Icon(Icons.event_outlined, size: 17), label: Text('To: ${_dateLabel(_toDate)}', overflow: TextOverflow.ellipsis))),
+                  if (_fromDate != null || _toDate != null) IconButton(tooltip: 'Clear dates', onPressed: _loading ? null : _clearDateFilter, icon: const Icon(Icons.filter_alt_off_outlined)),
+                ]),
+                const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   value: _stage,
-                  decoration: const InputDecoration(labelText: 'Filter orders', border: OutlineInputBorder()),
+                  decoration: const InputDecoration(labelText: 'Filter orders by stage', border: OutlineInputBorder()),
                   items: _stages.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
                   onChanged: _loading ? null : (value) { setState(() => _stage = value ?? ''); _load(); },
                 ),
+                if (_data['stage_counts'] is Map && (_data['stage_counts'] as Map).isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(spacing: 7, runSpacing: 2, children: (_data['stage_counts'] as Map).entries.map((entry) {
+                    final key = entry.key.toString();
+                    final count = (entry.value as num?)?.toInt() ?? 0;
+                    final label = _stages[key] ?? key.replaceAll('_', ' ');
+                    return FilterChip(label: Text('$label ($count)'), selected: _stage == key, onSelected: _loading ? null : (selected) { setState(() => _stage = selected ? key : ''); _load(); });
+                  }).toList()),
+                ],
                 const SizedBox(height: 14),
-                const Text('Dropshipping Orders', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                const Text('Reseller Orders & Earnings', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 8),
                 if (orders.isEmpty) const Padding(padding: EdgeInsets.all(28), child: Center(child: Text('No reseller dropshipping orders found.'))),
                 ...orders.map((raw) {
