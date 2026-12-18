@@ -63,7 +63,8 @@ class _AppShellState extends State<AppShell> {
   Widget build(BuildContext context) {
     final isReseller = context.watch<AppState>().isReseller;
     final targets = isReseller ? <int>[0, 1, 2, 3, 4] : <int>[0, 2, 4];
-    final selected = targets.indexOf(index).clamp(0, targets.length - 1).toInt();
+    final activeIndex = targets.contains(index) ? index : 0;
+    final selected = targets.indexOf(activeIndex);
     return Scaffold(
     key: scaffoldKey,
     drawer: Drawer(
@@ -111,7 +112,7 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     ),
-    body: SafeArea(bottom: false, child: IndexedStack(index: index, children: pages)),
+    body: SafeArea(bottom: false, child: IndexedStack(index: activeIndex, children: pages)),
     bottomNavigationBar: SafeArea(
       top: false,
       child: NavigationBar(
