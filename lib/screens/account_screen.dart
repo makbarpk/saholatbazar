@@ -60,7 +60,8 @@ class AccountScreen extends StatelessWidget {
         ));
       }
       final u = state.user ?? {};
-      final name = u['display_name']?.toString() ?? u['name']?.toString() ?? 'Reseller';
+      final name = u['display_name']?.toString() ?? u['name']?.toString() ?? 'Customer';
+      final accountType = state.isReseller ? 'Approved Reseller' : state.isRetailer ? 'Retailer' : 'Saholat Bazar Account';
       final email = u['email']?.toString() ?? '';
       return ListView(padding: const EdgeInsets.all(16), children: [
         CircleAvatar(radius: 38, backgroundColor: const Color(0xFF6D1735).withValues(alpha: .1),
@@ -69,15 +70,16 @@ class AccountScreen extends StatelessWidget {
         Center(child: Text(name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
         Center(child: Text(email, style: const TextStyle(color: Colors.black54))),
         const SizedBox(height: 24),
-        const ListTile(leading: Icon(Icons.verified_user_outlined), title: Text('Reseller workspace'),
-          subtitle: Text('Your existing website account permissions apply.')),
-        ListTile(
-          leading: const Icon(Icons.dashboard_outlined, color: Color(0xFF6D1735)),
-          title: const Text('Reseller Dashboard'),
-          subtitle: const Text('View dropshipping orders, stages and profit summary.'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ResellerDashboardScreen())),
-        ),
+        ListTile(leading: const Icon(Icons.verified_user_outlined), title: Text(accountType),
+          subtitle: Text(state.isReseller ? 'Wholesale prices and reseller tools are enabled.' : 'Retail prices are shown for your account.')),
+        if (state.isReseller)
+          ListTile(
+            leading: const Icon(Icons.dashboard_outlined, color: Color(0xFF6D1735)),
+            title: const Text('Reseller Dashboard'),
+            subtitle: const Text('View dropshipping orders, stages and profit summary.'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ResellerDashboardScreen())),
+          ),
         ListTile(
           leading: const Icon(Icons.edit_outlined, color: Color(0xFF6D1735)),
           title: const Text('Edit Profile'),
