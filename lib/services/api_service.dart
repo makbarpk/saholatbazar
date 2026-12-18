@@ -167,7 +167,7 @@ class ApiService {
       '/auth/login',
       auth: false,
       body: {
-        'account_type': 'reseller',
+        'account_type': 'app',
         'identifier': cleanIdentifier,
         'password': password,
       },
@@ -218,49 +218,19 @@ class ApiService {
     int category = 0,
     String search = '',
   }) async {
-    final q = <String, String>{
-      'page': '$page',
-      'per_page': '24',
-    };
+    final q = <String, String>{'page': '$page', 'per_page': '24'};
+    if (category > 0) q['category'] = '$category';
+    if (search.trim().isNotEmpty) q['search'] = search.trim();
 
-    if (category > 0) {
-      q['category'] = '$category';
-    }
-
-    if (search.trim().isNotEmpty) {
-      q['search'] = search.trim();
-    }
-
-    // Keep the Saholat Bazar reseller catalogue as the primary source.
-    // It supplies the store's normal reseller prices and product data.
-    try {
-      final data = await _request(
-        'GET',
-        '/reseller/products',
-        query: q,
-      );
-
-      final resellerProducts =
-          data is Map ? (data['products'] as List?) ?? [] : <dynamic>[];
-
-      if (resellerProducts.isNotEmpty || category <= 0) {
-        return resellerProducts;
-      }
-    } catch (_) {
-      // For category browsing only, try the public WooCommerce Store API.
-      // Home catalogue/search continue to use the reseller endpoint.
-      if (category <= 0) rethrow;
-    }
-
-    if (category > 0) {
-      return _storeCategoryProducts(
-        page: page,
-        category: category,
-        search: search,
-      );
-    }
-
-    return [];
+    final savedToken = await token;
+    final authenticated = savedToken != null && savedToken.isNotEmpty;
+    final data = await _request(
+      'GET',
+      authenticated ? '/store/products' : '/products',
+      query: q,
+      auth: authenticated,
+    );
+    return data is Map ? (data['products'] as List?) ?? <dynamic>[] : <dynamic>[];
   }
 
   Future<List<dynamic>> _storeCategoryProducts({
@@ -350,7 +320,9 @@ class ApiService {
     // Prefer the Saholat Mobile API category tree so the app consumes the
     // same nested category structure prepared for dropdown navigation.
     try {
-      final data = await _request('GET', '/reseller/categories');
+      final savedToken = await token;
+      final authenticated = savedToken != null && savedToken.isNotEmpty;
+      final data = await _request('GET', '/store/categories', auth: authenticated);
       if (data is Map && data['category_tree'] is List) {
         final flattened = <dynamic>[];
 
@@ -421,7 +393,7 @@ class ApiService {
   Future<Map<String, dynamic>> product(int id) async {
     final data = await _request(
       'GET',
-      '/reseller/products/$id',
+      (await token) != null ? '/store/products/$id' : '/products/$id',
     );
 
     return Map<String, dynamic>.from(data);

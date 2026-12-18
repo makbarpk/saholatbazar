@@ -56,7 +56,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 5),
                     const Center(
                       child: Text(
-                        'Your reseller workspace',
+                        'Your Saholat Bazar account',
                         style: TextStyle(color: Colors.black54),
                       ),
                     ),
@@ -67,7 +67,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 7),
                     const Text(
-                      'Login to continue managing your business.',
+                      'Login to shop with the prices and features assigned to your account.',
                       style: TextStyle(color: Colors.black54),
                     ),
                     const SizedBox(height: 22),
@@ -129,7 +129,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                   color: Colors.white,
                                 ),
                               )
-                            : const Text('LOGIN TO RESELLER ACCOUNT'),
+                            : const Text('LOGIN TO SAHOLAT BAZAR'),
                       ),
                     ),
                     const SizedBox(height: 8),

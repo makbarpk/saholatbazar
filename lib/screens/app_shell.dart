@@ -60,7 +60,12 @@ class _AppShellState extends State<AppShell> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) {
+    final isReseller = context.watch<AppState>().isReseller;
+    final targets = isReseller ? <int>[0, 1, 2, 3, 4] : <int>[0, 2, 4];
+    final activeIndex = targets.contains(index) ? index : 0;
+    final selected = targets.indexOf(activeIndex);
+    return Scaffold(
     key: scaffoldKey,
     drawer: Drawer(
       backgroundColor: const Color(0xFFFFFCFD),
@@ -90,9 +95,9 @@ class _AppShellState extends State<AppShell> {
               padding: const EdgeInsets.symmetric(horizontal: 14),
               child: Column(children: [
                 _drawerItem(Icons.storefront_outlined, 'Shop', 0),
-                _drawerItem(Icons.receipt_long_outlined, 'My Orders', 1),
+                if (isReseller) _drawerItem(Icons.receipt_long_outlined, 'My Orders', 1),
                 _drawerItem(Icons.shopping_cart_outlined, 'My Cart', 2),
-                _drawerItem(Icons.account_balance_wallet_outlined, 'My Wallet', 3),
+                if (isReseller) _drawerItem(Icons.account_balance_wallet_outlined, 'My Wallet', 3),
                 _drawerItem(Icons.person_outline, 'My Account', 4),
               ]),
             ),
@@ -107,23 +112,28 @@ class _AppShellState extends State<AppShell> {
         ),
       ),
     ),
-    body: SafeArea(bottom: false, child: IndexedStack(index: index, children: pages)),
+    body: SafeArea(bottom: false, child: IndexedStack(index: activeIndex, children: pages)),
     bottomNavigationBar: SafeArea(
       top: false,
       child: NavigationBar(
         height: 70,
         backgroundColor: Colors.white,
         indicatorColor: const Color(0xFFF2E3E9),
-        selectedIndex: index,
-        onDestinationSelected: (v) => setState(() => index = v),
-        destinations: const [
+        selectedIndex: selected,
+        onDestinationSelected: (v) => setState(() => index = targets[v]),
+        destinations: isReseller ? const [
           NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Shop'),
           NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Orders'),
           NavigationDestination(icon: Icon(Icons.shopping_cart_outlined), selectedIcon: Icon(Icons.shopping_cart), label: 'Cart'),
           NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Wallet'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
+        ] : const [
+          NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Shop'),
+          NavigationDestination(icon: Icon(Icons.shopping_cart_outlined), selectedIcon: Icon(Icons.shopping_cart), label: 'Cart'),
+          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Account'),
         ],
       ),
     ),
   );
+  }
 }

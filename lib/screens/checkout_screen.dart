@@ -117,6 +117,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
     }
 
+    if (mounted && !context.read<AppState>().isReseller) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('This checkout is currently available to approved Reseller accounts.')));
+      Navigator.pop(context);
+      return;
+    }
     if (mounted) {
       await loadSettings();
       await _restoreCheckoutAttempt();
