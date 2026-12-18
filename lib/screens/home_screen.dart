@@ -111,7 +111,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'RESELL & EARN',
+                            state.isReseller ? 'RESELL & EARN' : 'SHOP SAHOLAT BAZAR',
                             style: TextStyle(
                               color: Colors.white70,
                               letterSpacing: 1.2,
@@ -121,7 +121,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           SizedBox(height: 7),
                           Text(
-                            'Find products.\nGrow your business.',
+                            state.isReseller ? 'Find products.\nGrow your business.' : 'Discover products.\nShop with confidence.',
                             style: TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.w900,
@@ -130,7 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           SizedBox(height: 5),
                           Text(
-                            'Choose products and add your order profit at checkout.',
+                            state.isReseller ? 'Choose products and add your order profit at checkout.' : 'Browse products with the prices assigned to your account.',
                             style: TextStyle(
                               color: Colors.white70,
                               fontSize: 12,
@@ -145,27 +145,17 @@ class _HomeScreenState extends State<HomeScreen> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-                    child: Row(
-                      children: [
-                        Expanded(child: _quickAction(
-                          icon: Icons.receipt_long_outlined,
-                          label: 'My Orders',
-                          onTap: () => widget.onNavigate?.call(1),
-                        )),
-                        const SizedBox(width: 9),
-                        Expanded(child: _quickAction(
-                          icon: Icons.account_balance_wallet_outlined,
-                          label: 'My Wallet',
-                          onTap: () => widget.onNavigate?.call(3),
-                        )),
-                        const SizedBox(width: 9),
-                        Expanded(child: _quickAction(
-                          icon: Icons.person_outline,
-                          label: 'My Account',
-                          onTap: () => widget.onNavigate?.call(4),
-                        )),
-                      ],
-                    ),
+                    child: Row(children: state.isReseller ? [
+                      Expanded(child: _quickAction(icon: Icons.receipt_long_outlined, label: 'My Orders', onTap: () => widget.onNavigate?.call(1))),
+                      const SizedBox(width: 9),
+                      Expanded(child: _quickAction(icon: Icons.account_balance_wallet_outlined, label: 'My Wallet', onTap: () => widget.onNavigate?.call(3))),
+                      const SizedBox(width: 9),
+                      Expanded(child: _quickAction(icon: Icons.person_outline, label: 'My Account', onTap: () => widget.onNavigate?.call(4))),
+                    ] : [
+                      Expanded(child: _quickAction(icon: Icons.shopping_cart_outlined, label: 'My Cart', onTap: () => widget.onNavigate?.call(2))),
+                      const SizedBox(width: 9),
+                      Expanded(child: _quickAction(icon: Icons.person_outline, label: 'My Account', onTap: () => widget.onNavigate?.call(4))),
+                    ]),
                   ),
                 ),
 
