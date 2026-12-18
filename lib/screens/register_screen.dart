@@ -113,7 +113,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Create your Customer account to use the reseller workspace.',
+                      'Create your Saholat Bazar Retailer account to shop at retail prices. Approved Resellers use their separate assigned account.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.black54),
                     ),
