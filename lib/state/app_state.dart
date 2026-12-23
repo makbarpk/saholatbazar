@@ -21,9 +21,15 @@ class AppState extends ChangeNotifier {
 
   Map<String, dynamic>? user;
 
-  String get accountType => (user?['account_type'] ?? '').toString();
-  bool get isReseller => accountType == 'reseller' || ((user?['roles'] is List) && (user!['roles'] as List).contains('sb_reseller'));
-  bool get isRetailer => accountType == 'retailer' || ((user?['roles'] is List) && (user!['roles'] as List).contains('sb_retailer'));
+  String get accountType => (user?['account_type'] ?? '').toString().trim().toLowerCase();
+  List<String> get accountRoles => user?['roles'] is List
+      ? (user!['roles'] as List).map((role) => role.toString().trim().toLowerCase()).toList()
+      : <String>[];
+  // Customer, approved Reseller and Retailer accounts all use the shared Phase 1 workspace.
+  // The API still keeps vendor, pending-reseller and privileged staff accounts separate.
+  bool get isReseller => const {'customer', 'reseller', 'retailer'}.contains(accountType) ||
+      accountRoles.any((role) => const {'customer', 'sb_reseller', 'sb_retailer'}.contains(role));
+  bool get isRetailer => accountType == 'retailer' || accountRoles.contains('sb_retailer');
 
   final List<CartItem> cart = [];
   static const String _cartStorageKey = 'sb_reseller_cart_v1';
