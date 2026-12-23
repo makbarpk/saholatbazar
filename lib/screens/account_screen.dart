@@ -61,7 +61,7 @@ class AccountScreen extends StatelessWidget {
       }
       final u = state.user ?? {};
       final name = u['display_name']?.toString() ?? u['name']?.toString() ?? 'Customer';
-      final accountType = state.isReseller ? 'Approved Reseller' : state.isRetailer ? 'Retailer' : 'Saholat Bazar Account';
+      final accountType = state.accountType == 'reseller' ? 'Saholat Bazar Reseller' : state.accountType == 'retailer' ? 'Saholat Bazar Retailer' : 'Saholat Bazar Customer';
       final email = u['email']?.toString() ?? '';
       return ListView(padding: const EdgeInsets.all(16), children: [
         CircleAvatar(radius: 38, backgroundColor: const Color(0xFF6D1735).withValues(alpha: .1),
