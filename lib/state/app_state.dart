@@ -21,6 +21,16 @@ class AppState extends ChangeNotifier {
 
   Map<String, dynamic>? user;
 
+  String get accountType => (user?['account_type'] ?? '').toString().trim().toLowerCase();
+  List<String> get accountRoles => user?['roles'] is List
+      ? (user!['roles'] as List).map((role) => role.toString().trim().toLowerCase()).toList()
+      : <String>[];
+  // Customer, approved Reseller and Retailer accounts all use the shared Phase 1 workspace.
+  // The API still keeps vendor, pending-reseller and privileged staff accounts separate.
+  bool get isReseller => const {'customer', 'reseller', 'retailer'}.contains(accountType) ||
+      accountRoles.any((role) => const {'customer', 'sb_reseller', 'sb_retailer'}.contains(role));
+  bool get isRetailer => accountType == 'retailer' || accountRoles.contains('sb_retailer');
+
   final List<CartItem> cart = [];
   static const String _cartStorageKey = 'sb_reseller_cart_v1';
   static const String _userStorageKey = 'sb_reseller_user_v1';
@@ -90,7 +100,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _restoreAccountCart() async {
-    if (!isLoggedIn) return;
+    if (!isLoggedIn || !isReseller) return;
     final sessionVersion = _sessionVersion;
     final saved = await api.resellerCart();
     if (sessionVersion != _sessionVersion || !isLoggedIn) return;
@@ -127,7 +137,7 @@ class AppState extends ChangeNotifier {
     int variationId = 0,
     int quantity = 0,
   }) {
-    if (!isLoggedIn) return;
+    if (!isLoggedIn || !isReseller) return;
     final sessionVersion = _sessionVersion;
     _cartSyncQueue = _cartSyncQueue.then((_) async {
       if (!isLoggedIn || sessionVersion != _sessionVersion) return;
@@ -189,11 +199,13 @@ class AppState extends ChangeNotifier {
       if (sessionVersion != _sessionVersion) return;
       user = Map<String, dynamic>.from(result['user'] ?? result);
       await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
-      try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
-      try {
-        await loadWallet();
-      } catch (e) {
-        if (sessionVersion == _sessionVersion) accountSyncError = e.toString();
+      if (isReseller) {
+        try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
+        try {
+          await loadWallet();
+        } catch (e) {
+          if (sessionVersion == _sessionVersion) accountSyncError = e.toString();
+        }
       }
     } catch (e) {
       if (sessionVersion == _sessionVersion) {
@@ -256,17 +268,19 @@ class AppState extends ChangeNotifier {
         }
       }
 
-      try {
-        await loadWallet();
-        accountSyncError = null;
-      } catch (e) {
-        if (sessionVersion == _sessionVersion) {
-          accountSyncError = e.toString();
+      if (isReseller) {
+        try {
+          await loadWallet();
+          accountSyncError = null;
+        } catch (e) {
+          if (sessionVersion == _sessionVersion) accountSyncError = e.toString();
         }
       }
 
       if (sessionVersion == _sessionVersion) {
-        try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
+        if (isReseller) {
+          try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
+        }
         await loadStorefront();
       }
     } catch (e) {
@@ -490,8 +504,10 @@ class AppState extends ChangeNotifier {
       if (sessionVersion != _sessionVersion || !isLoggedIn) return;
       user = Map<String, dynamic>.from(profile['user'] ?? profile);
       await _cartStorage.write(key: _userStorageKey, value: jsonEncode(user));
-      try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
-      await loadWallet();
+      if (isReseller) {
+        try { await _restoreAccountCart(); } catch (e) { cartSyncError = e.toString(); }
+        await loadWallet();
+      }
     } catch (e) {
       if (e is ApiException && e.statusCode == 401 &&
           sessionVersion == _sessionVersion) {
@@ -510,6 +526,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> loadWallet() async {
+    if (!isLoggedIn || !isReseller) return;
     final sessionVersion = _sessionVersion;
     final result = await api.wallet();
     if (sessionVersion != _sessionVersion || !isLoggedIn) return;

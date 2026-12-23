@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - phase1/role-aware-retailer-reseller
 
 jobs:
   build:

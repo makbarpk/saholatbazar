@@ -24,7 +24,7 @@ class CartScreen extends StatelessWidget {
           }, icon: const Icon(Icons.add_circle_outline))]),
         ]));
       })),
-      Container(padding: const EdgeInsets.fromLTRB(18, 14, 18, 20), decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFEDE5E8)))), child: Column(children: [Row(children: [const Text('Products subtotal'), const Spacer(), Text('Rs. ${state.cartSubtotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800))]), const SizedBox(height: 12), SizedBox(width: double.infinity, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: brandMaroon, padding: const EdgeInsets.all(15)), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen())), child: const Text('PROCEED TO CHECKOUT')))])),
+      Container(padding: const EdgeInsets.fromLTRB(18, 14, 18, 20), decoration: const BoxDecoration(color: Colors.white, border: Border(top: BorderSide(color: Color(0xFFEDE5E8)))), child: Column(children: [Row(children: [const Text('Products subtotal'), const Spacer(), Text('Rs. ${state.cartSubtotal.toStringAsFixed(2)}', style: const TextStyle(fontWeight: FontWeight.w800))]), const SizedBox(height: 12), SizedBox(width: double.infinity, child: FilledButton(style: FilledButton.styleFrom(backgroundColor: brandMaroon, padding: const EdgeInsets.all(15)), onPressed: (!state.isLoggedIn || state.isReseller) ? () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CheckoutScreen())) : null, child: Text(state.isReseller || !state.isLoggedIn ? 'PROCEED TO CHECKOUT' : 'RETAIL CHECKOUT NOT ENABLED')))])),
       ]);
     }));
 }
